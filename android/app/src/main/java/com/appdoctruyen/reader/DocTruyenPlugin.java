@@ -7,6 +7,9 @@ import android.os.Build;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -20,6 +23,50 @@ public class DocTruyenPlugin extends Plugin {
 
     private static DocTruyenPlugin instance;
     private boolean askedNotify = false;
+
+    /* Theo dõi cuộc gọi: xem chế độ âm thanh của máy (đổ chuông, đang gọi, gọi qua mạng như Zalo, Messenger).
+       Không cần xin quyền đọc trạng thái điện thoại. Chỉ chạy khi đang đọc. */
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean watching = false;
+    private boolean inCall = false;
+    private int normalCount = 0;
+    private final Runnable watchCall = new Runnable() {
+        @Override
+        public void run() {
+            if (!watching) return;
+            AudioManager am = (AudioManager) getContext().getSystemService(android.content.Context.AUDIO_SERVICE);
+            int mode = am != null ? am.getMode() : AudioManager.MODE_NORMAL;
+            boolean callNow = mode != AudioManager.MODE_NORMAL && mode != AudioManager.MODE_INVALID && mode != AudioManager.MODE_CURRENT;
+            if (callNow) {
+                normalCount = 0;
+                if (!inCall) {
+                    inCall = true;
+                    JSObject o = new JSObject();
+                    o.put("on", true);
+                    notifyListeners("call", o);
+                }
+            } else if (inCall && ++normalCount >= 3) {
+                inCall = false;
+                JSObject o = new JSObject();
+                o.put("on", false);
+                notifyListeners("call", o);
+            }
+            handler.postDelayed(this, 700);
+        }
+    };
+
+    private void startWatch() {
+        if (watching) return;
+        watching = true;
+        inCall = false;
+        normalCount = 0;
+        handler.post(watchCall);
+    }
+
+    private void stopWatch() {
+        watching = false;
+        handler.removeCallbacks(watchCall);
+    }
 
     @Override
     public void load() {
@@ -41,6 +88,7 @@ public class DocTruyenPlugin extends Plugin {
             Intent i = new Intent(getContext(), ReadingService.class);
             i.putExtra("title", call.getString("title", ""));
             ContextCompat.startForegroundService(getContext(), i);
+            startWatch();
             call.resolve();
         } catch (Exception e) {
             call.reject("Không bật được chế độ đọc nền: " + e.getMessage());
@@ -88,6 +136,7 @@ public class DocTruyenPlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
+        stopWatch();
         getContext().stopService(new Intent(getContext(), ReadingService.class));
         call.resolve();
     }
