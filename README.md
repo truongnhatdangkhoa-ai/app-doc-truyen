@@ -12,3 +12,9 @@ Bộ đọc có hai lựa chọn:
 2. Giọng Piper chạy ngay trên trình duyệt (ONNX Runtime Web + espeak-ng).
 
 Giấy phép các giọng: Ngọc Huyền mới ghi Apache-2.0. Ngọc Huyền và Huyền Ngọc không ghi giấy phép.
+
+## App Android
+
+- `native/`: phần riêng của app (trang mở đầu `shell.html`, `native.js` nối giọng đọc Android, đọc khi tắt màn hình và tự cập nhật, `build-web.mjs` gom file vào `www/`). `NATIVE_VERSION` là mã bản app, tăng lên khi sửa code Android.
+- `android/`: dự án Capacitor. `android/signing/` giữ khoá ký APK và khoá đẩy bản phát hành sang kho công khai `app-doc-truyen-releases`, nên kho này phải luôn để riêng tư.
+- Mỗi lần đẩy lên nhánh main, `.github/workflows/apk.yml` đóng gói APK, tạo bản phát hành, cập nhật nhánh `ban-moi` và kho `app-doc-truyen-releases`. App trên điện thoại đọc `update.json` ở đó: nếu chỉ trang thay đổi thì tự tải trang mới, nếu mã bản app tăng thì báo cài APK mới.
