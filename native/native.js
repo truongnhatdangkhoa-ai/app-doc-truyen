@@ -45,14 +45,24 @@
   }
 
   /* ---------- 2. đọc tiếp khi tắt màn hình: dịch vụ chạy nền khi đang nghe ---------- */
-  let fg=false;
+  let fg=false,callPaused=false;
   function playingNow(){const p=document.getElementById('icoPause');return !!(p&&!p.hidden)}
+  const playBtn=()=>{const b=document.getElementById('play');b&&b.click()};
   setInterval(()=>{
-    const on=playingNow();if(!DT||on===fg)return;fg=on;
+    const on=playingNow();if(on)callPaused=false;
+    /* đang tạm dừng vì cuộc gọi: giữ chế độ chạy nền để biết lúc gọi xong */
+    if(!DT||on===fg||(!on&&callPaused))return;fg=on;
     if(on){const t=document.getElementById('rtitle');DT.start({title:(t&&t.textContent)||'Đọc và nghe truyện'}).catch(()=>{})}
     else DT.stop().catch(()=>{});
   },1000);
-  if(DT&&DT.addListener)DT.addListener('stopPressed',()=>{if(playingNow()){const b=document.getElementById('play');b&&b.click()}});
+  if(DT&&DT.addListener){
+    DT.addListener('stopPressed',()=>{callPaused=false;if(playingNow())playBtn()});
+    /* ---------- 2b. có cuộc gọi: tạm dừng; gọi xong: đọc tiếp ---------- */
+    DT.addListener('call',e=>{
+      if(e&&e.on){if(playingNow()){callPaused=true;playBtn()}}
+      else if(callPaused){setTimeout(()=>{if(callPaused&&!playingNow()){callPaused=false;playBtn()}},1200)}
+    });
+  }
 
   /* ---------- 3. cập nhật từ GitHub ---------- */
   const LSK='dt_upd',TOKK='dt_gh_token';
