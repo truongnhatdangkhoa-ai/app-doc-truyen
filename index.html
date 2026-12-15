@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Đọc và nghe truyện</title>
+<meta name="claude:search" content="Bản chạy thử ứng dụng đọc truyện chữ và nghe truyện đọc to bằng giọng tiếng Việt có sẵn trên điện thoại. Người dùng chọn truyện, đọc từng chương, bấm nghe để máy đọc to và tô sáng câu đang đọc, chỉnh tốc độ, cỡ chữ, nền tối, dán truyện của riêng mình, và có thể nạp giọng Piper tiếng Việt chạy ngay trên trình duyệt. Giao diện kiểu app đọc sách trên điện thoại, nền xanh đậm với hình cuốn sách mở và sóng âm.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e181c);--ink:light-dark(#14232a,#e6edef);--mut:light-dark(#566870,#98abb2);
+--line:light-dark(#e2e8ea,#22343a);--card:light-dark(#f3f6f7,#152227);
+--deep:light-dark(#0f3b46,#0a2a32);--acc:#ff6b4a;--accd:light-dark(#d9482a,#ff8a6e);--hl:light-dark(#ffe1d6,#4d2519)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1080px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* thư viện */
+.hero{background:var(--deep);color:#fff;padding-top:max(20px,env(safe-area-inset-top,0px))}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:center;padding-block:28px 0}
+.hero h1{font:700 clamp(32px,7vw,50px)/1.05 Literata,Georgia,serif;margin:0 0 12px}
+.hero p{margin:0 0 20px;color:#cfe3e7;max-width:34ch}
+.hero svg{width:100%;height:auto;display:block}
+.cta{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;border:0;border-radius:999px;background:var(--acc);color:#1a0a05;font-weight:700}
+.cta svg{width:20px;height:20px}
+.cont{font-size:14px;color:#cfe3e7;margin:10px 0 24px}
+@media(max-width:620px){.hero .wrap{grid-template-columns:1fr;padding-top:16px}.hero svg{max-width:340px;margin:0 auto}}
+.lib{padding-block:28px 40px}
+.lib h2{font:600 22px/1.2 Literata,Georgia,serif;margin:0 0 4px}
+.note{font-size:13px;color:var(--mut);margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.book{display:grid;grid-template-columns:92px minmax(0,1fr);gap:14px;background:var(--card);border-radius:16px;padding:12px;border:0;text-align:start;width:100%}
+.cover{aspect-ratio:3/4;border-radius:10px;display:flex;align-items:flex-end;padding:8px;color:#fff;font:700 14px/1.15 Literata,Georgia,serif;position:relative;overflow:hidden}
+.cover i{position:absolute;inset:auto -20% 55% auto;width:80%;aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.18)}
+.book b{display:block;font:600 18px/1.25 Literata,Georgia,serif;margin-top:2px}
+.book small{display:block;color:var(--mut);font-size:13px;margin-top:4px}
+.bar{height:6px;border-radius:3px;background:var(--line);margin-top:10px;overflow:hidden}
+.bar span{display:block;height:100%;background:var(--acc)}
+.brow{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:14px;font-weight:500}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.add{display:flex;align-items:center;justify-content:center;gap:10px;min-height:120px;border:2px dashed var(--line);border-radius:16px;background:none;color:var(--mut);font-weight:600}
+.add svg{width:22px;height:22px}
+.vbox{margin-top:22px;border-radius:14px;padding:14px 16px;background:var(--card);font-size:14px}
+.vbox b{display:block;margin-bottom:4px}
+.vbox.warn{background:var(--hl)}
+.vbox ol{margin:6px 0 0;padding-left:20px}
+
+/* trình đọc */
+.reader{--rbg:var(--bg);--rink:var(--ink);--rmut:var(--mut);--rhl:var(--hl);background:var(--rbg);color:var(--rink);min-height:100%}
+.reader.t-light{--rbg:#ffffff;--rink:#1b2328;--rmut:#5f6d73;--rhl:#ffe1d6;color-scheme:light}
+.reader.t-paper{--rbg:#f4ecdc;--rink:#3b2f22;--rmut:#7b6a55;--rhl:#f2c9a6;color-scheme:light}
+.reader.t-dark{--rbg:#101417;--rink:#d9dee0;--rmut:#8c979c;--rhl:#4d2519;color-scheme:dark}
+.top{position:sticky;top:0;z-index:5;background:var(--rbg);border-bottom:1px solid color-mix(in srgb,var(--rink) 12%,transparent);padding-top:env(safe-area-inset-top,0px)}
+.top .wrap{display:flex;align-items:center;gap:6px;height:56px}
+.top h1{flex:1;font:600 16px/1.2 "Be Vietnam Pro",sans-serif;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:44px;height:44px;flex:none;display:grid;place-items:center;border:0;background:none;border-radius:12px;color:inherit}
+.ib svg{width:24px;height:24px}
+.text{max-width:680px;margin:0 auto;padding:24px max(18px,env(safe-area-inset-left,0px)) 190px;font-family:Literata,Georgia,serif;font-size:var(--fs,20px);line-height:1.75}
+.text h2{font:700 1.3em/1.2 Literata,Georgia,serif;margin:.4em 0 1em}
+.text p{margin:0 0 1em}
+.text span{border-radius:4px;transition:background .2s}
+.text span.on{background:var(--rhl);box-shadow:0 0 0 3px var(--rhl)}
+.endnav{display:flex;gap:10px;flex-wrap:wrap;margin-top:2em;font-family:"Be Vietnam Pro",sans-serif;font-size:15px}
+.endnav button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid color-mix(in srgb,var(--rink) 20%,transparent);background:none}
+.player{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--deep);color:#fff;padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}
+.player .wrap{max-width:680px;padding-top:10px}
+.pinfo{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:#cfe3e7}
+.pbar{height:4px;background:rgba(255,255,255,.2);border-radius:2px;margin:6px 0 8px;overflow:hidden}
+.pbar span{display:block;height:100%;background:var(--acc);width:0}
+.ctl{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.ctl .ib{color:#fff}
+.play{width:64px;height:64px;border-radius:50%;border:0;background:var(--acc);color:#1a0a05;display:grid;place-items:center}
+.play svg{width:30px;height:30px}
+.rate{min-width:56px;height:44px;border:1px solid rgba(255,255,255,.35);border-radius:12px;background:none;color:#fff;font-weight:600;font-size:15px}
+.toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;max-width:calc(100% - 32px);text-align:center}
+
+/* bảng tuỳ chỉnh */
+.shade{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:11;background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;max-height:86%;overflow:auto;padding:8px max(18px,env(safe-area-inset-left,0px)) max(20px,env(safe-area-inset-bottom,0px))}
+.sheet>div{max-width:620px;margin:0 auto}
+.grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 10px}
+.sheet h3{font:600 18px/1.3 "Be Vietnam Pro",sans-serif;margin:0 0 14px;display:flex;justify-content:space-between;align-items:center}
+.row{margin-bottom:18px}
+.row>label,.row>.lb{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+.row .val{font-weight:400;color:var(--mut)}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
+select,input[type=text],textarea{width:100%;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+select{min-height:48px}
+textarea{min-height:220px;resize:vertical;line-height:1.5}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:0;background:var(--deep);color:#fff;font-weight:600}
+.chlist button{display:flex;width:100%;text-align:start;gap:10px;min-height:52px;align-items:center;padding:8px 12px;border:0;border-radius:12px;background:none;font-size:16px}
+.chlist button.on{background:var(--card);font-weight:600}
+.hint{font-size:13px;color:var(--mut);margin:6px 0 0}
+.hint a{color:var(--accd)}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+label.chip{display:inline-flex;align-items:center;cursor:pointer}
+.pstat{font-size:14px;margin:0 0 10px}
+.plist{display:grid;gap:8px;margin-bottom:10px}
+.prow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.prow .pick{flex:1 1 180px;text-align:start}
+.prow small{color:inherit;opacity:.7;font-size:12px}
+.prow input{flex:1 1 180px;width:auto}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<main id="lib">
+  <header class="hero">
+    <div class="wrap">
+      <div>
+        <h1>Đọc và nghe truyện</h1>
+        <p>Đọc truyện chữ, hoặc bấm nghe để máy đọc to bằng giọng tiếng Việt có sẵn trên điện thoại.</p>
+        <button class="cta" id="resume" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span>Đọc tiếp</span></button>
+        <p class="cont" id="resumeInfo"></p>
+      </div>
+      <svg viewBox="0 0 400 260" aria-hidden="true">
+        <ellipse cx="190" cy="236" rx="160" ry="14" fill="#06222a"/>
+        <path d="M190 70 C140 52 80 50 40 62 L40 222 C82 210 140 212 190 230 Z" fill="#e9f1f2"/>
+        <path d="M190 70 C240 52 300 50 340 62 L340 222 C298 210 240 212 190 230 Z" fill="#ffffff"/>
+        <path d="M190 70 C240 52 300 50 340 62 L340 80 C300 68 240 70 190 88 Z" fill="#dfe9eb"/>
+        <path d="M188 70 L192 70 L192 230 L188 230 Z" fill="#9fb9bf"/>
+        <g stroke="#9fb9bf" stroke-width="5" stroke-linecap="round">
+          <path d="M62 92 C100 84 140 86 172 96"/><path d="M62 112 C100 104 140 106 172 116"/><path d="M62 132 C100 124 140 126 172 136"/><path d="M62 152 C95 145 125 146 150 154"/><path d="M62 172 C100 164 140 166 172 176"/><path d="M62 192 C95 185 125 186 150 194"/>
+          <path d="M208 106 C240 96 280 94 318 102"/><path d="M208 126 C240 116 280 114 318 122"/><path d="M208 146 C240 136 280 134 300 138"/><path d="M208 166 C240 156 280 154 318 162"/><path d="M208 186 C240 176 270 174 296 178"/>
+        </g>
+        <path d="M208 106 C240 96 280 94 318 102" stroke="#ff6b4a" stroke-width="7" stroke-linecap="round" fill="none" opacity=".85"/>
+        <path d="M296 60 L296 128 L308 116 L320 128 L320 57 Z" fill="#ff6b4a"/>
+        <g fill="none" stroke="#ff6b4a" stroke-width="7" stroke-linecap="round">
+          <path d="M352 42 C366 52 366 74 352 84"/><path d="M366 28 C390 46 390 80 366 98" opacity=".7"/><path d="M380 14 C412 40 412 86 380 112" opacity=".4"/>
+        </g>
+      </svg>
+    </div>
+  </header>
+  <section class="lib wrap">
+    <h2>Tủ truyện</h2>
+    <p class="note">Hai truyện ngắn mẫu do Claude viết để thử. Bạn có thể dán thêm truyện của mình.</p>
+    <div class="grid" id="books"></div>
+    <div class="vbox" id="vbox"></div>
+  </section>
+</main>
+
+<div id="reader" class="reader" hidden>
+  <div class="top"><div class="wrap">
+    <button class="ib" id="back" aria-label="Về tủ truyện"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h1 id="rtitle"></h1>
+    <button class="ib" id="openCh" aria-label="Danh sách chương"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+    <button class="ib" id="openSet" aria-label="Tuỳ chỉnh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg></button>
+  </div></div>
+  <article class="text" id="text"></article>
+  <div class="player"><div class="wrap">
+    <div class="pinfo"><span id="pwhere"></span><span id="ptimer"></span></div>
+    <div class="pbar"><span id="pprog"></span></div>
+    <div class="ctl">
+      <button class="ib" id="prevCh" aria-label="Chương trước"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+      <button class="ib" id="prevS" aria-label="Câu trước"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg></button>
+      <button class="play" id="play" aria-label="Nghe"><svg id="icoPlay" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><svg id="icoPause" viewBox="0 0 24 24" fill="currentColor" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+      <button class="ib" id="nextS" aria-label="Câu sau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></svg></button>
+      <button class="rate" id="rateBtn" aria-label="Tốc độ đọc">1.0×</button>
+    </div>
+  </div></div>
+</div>
+
+<div class="shade" id="shade" hidden></div>
+
+<div class="sheet" id="setSheet" hidden role="dialog" aria-label="Tuỳ chỉnh"><div>
+  <div class="grab"></div>
+  <h3>Tuỳ chỉnh <button class="ib" data-close aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+  <div class="row"><span class="lb">Cỡ chữ <span class="val" id="fsVal"></span></span>
+    <div class="seg"><button class="chip" id="fsDown" aria-label="Chữ nhỏ hơn">A−</button><button class="chip" id="fsUp" aria-label="Chữ to hơn">A+</button></div></div>
+  <div class="row"><span class="lb">Nền</span><div class="seg" id="themes"></div></div>
+  <div class="row"><label for="rate">Tốc độ đọc <span class="val" id="rateVal"></span></label><input type="range" id="rate" min="0.5" max="2" step="0.1"></div>
+  <div class="row"><span class="lb">Bộ đọc</span><div class="seg" id="engines"></div></div>
+  <div class="row" id="piperBox">
+    <p class="pstat" id="pStatus"></p>
+    <div class="plist" id="plist"></div>
+    <div class="seg"><label class="chip" for="pFiles">Thêm giọng từ file</label><input type="file" id="pFiles" class="vh" multiple></div>
+    <p class="hint">Giọng Piper (thử nghiệm): mỗi giọng gồm 2 file .onnx (khoảng 64 MB) và .onnx.json. Tải chúng từ trang của từng giọng, ví dụ <a href="https://piperhub.org/model/ngochuyen-vietnamese-vi-medium/" target="_blank" rel="noopener">Ngọc Huyền</a>, <a href="https://piperhub.org/model/huyenngoc-vietnamese-vi-medium-ljkjhi/" target="_blank" rel="noopener">Huyền Ngọc</a> hoặc <a href="https://piperhub.org/model/ngochuyennew-vietnamese-vi/" target="_blank" rel="noopener">Ngọc Huyền mới</a>. Sau đó bấm Thêm giọng từ file và chọn cả 2 file, hoặc chọn file của nhiều giọng cùng lúc. Giọng được lưu trong trình duyệt nên mỗi giọng chỉ cần thêm một lần. Lần nghe đầu, trang tải thêm bộ đọc khoảng 35 MB.</p>
+  </div>
+  <div class="row" id="voiceRow"><label for="voice">Giọng đọc</label><select id="voice"></select>
+    <p class="hint" id="voiceHint"></p>
+    <div class="seg" style="margin-top:10px"><button class="chip" id="testVoice">Nghe thử giọng</button></div></div>
+  <div class="row"><span class="lb">Tự tắt sau</span><div class="seg" id="timers"></div></div>
+</div></div>
+
+<div class="sheet" id="chSheet" hidden role="dialog" aria-label="Danh sách chương"><div>
+  <div class="grab"></div>
+  <h3>Chương <button class="ib" data-close aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+  <div class="chlist" id="chlist"></div>
+</div></div>
+
+<div class="sheet" id="addSheet" hidden role="dialog" aria-label="Dán truyện"><div>
+  <div class="grab"></div>
+  <h3>Dán truyện của bạn <button class="ib" data-close aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+  <div class="row"><label for="addTitle">Tên truyện</label><input type="text" id="addTitle" placeholder="Ví dụ: Truyện của tôi"></div>
+  <div class="row"><label for="addText">Nội dung</label><textarea id="addText" placeholder="Dán nội dung truyện vào đây. Dòng bắt đầu bằng &quot;Chương&quot; sẽ được tách thành chương mới."></textarea>
+    <p class="hint">Truyện chỉ lưu trên trình duyệt của máy này.</p></div>
+  <button class="btn" id="addSave">Lưu vào tủ truyện</button>
+</div></div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+{
+const STORIES=[
+{id:'den',title:'Ngọn đèn bên bến sông',by:'Truyện mẫu',color:'#0f3b46',chapters:[
+{t:'Chương 1: Chuyến đò cuối ngày',p:[
+'Bến sông làng Vân chỉ có một con đò, và người chèo đò là ông Tư. Mỗi chiều, khi mặt trời xuống thấp sau rặng tre, ông lại treo một ngọn đèn dầu nhỏ ở đầu mũi đò. Ánh đèn vàng lắc lư trên mặt nước, như một con đom đóm lớn không chịu ngủ.',
+'Mai mười hai tuổi, nhà ở bên kia sông. Ngày nào em cũng đi chuyến đò cuối cùng để về nhà sau buổi học thêm. Em thích ngồi ở mũi đò, ngay dưới ngọn đèn, nhìn những vòng sóng nhỏ loang ra rồi tan mất.',
+'— Ông Tư ơi, sao ông lúc nào cũng thắp đèn, kể cả khi trời còn sáng? — Mai hỏi.',
+'Ông Tư cười, mái chèo vẫn đều tay. — Đèn này không phải để ông nhìn đường đâu cháu. Ông thuộc con sông này như thuộc lòng bàn tay rồi. Đèn là để người bên kia biết đò đang về.',
+'Mai quay lại nhìn bờ bên kia. Ở đó, trước hiên nhà mình, mẹ em đang đứng. Bà giơ tay vẫy, và Mai bỗng hiểu vì sao chiều nào mẹ cũng ra hiên đúng lúc ấy.']},
+{t:'Chương 2: Đêm mưa',p:[
+'Một tối cuối tháng Mười, trời đổ mưa lớn. Gió thổi mạnh đến nỗi rặng tre ven sông rạp xuống, kêu răng rắc. Mai đứng ở bến, ôm chặt cặp sách, lo lắng nhìn mặt nước đục ngầu.',
+'Ông Tư che chiếc áo mưa cho ngọn đèn, nhưng một cơn gió quật qua, và ánh lửa tắt phụt. Cả khúc sông chìm vào bóng tối.',
+'— Ông ơi, đèn tắt rồi! Mẹ cháu sẽ không biết đò đang về. — Mai kêu lên.',
+'Ông Tư lặng đi một lúc rồi chỉ tay về phía trước. Giữa màn mưa trắng xóa, bên kia sông, một đốm sáng nhỏ vừa hiện ra. Rồi thêm một đốm nữa, rồi một đốm nữa. Những ngôi nhà ven sông lần lượt thắp đèn ở hiên, nối thành một hàng sáng dài như chuỗi hạt.',
+'— Thấy chưa cháu, — ông Tư nói khẽ. — Có những đêm mình là người giữ đèn cho người khác. Cũng có những đêm, người khác giữ đèn cho mình.',
+'Con đò rẽ nước, đi về phía những ngọn đèn. Mai ngồi im ở mũi đò, mưa ướt cả tóc, nhưng trong lòng em ấm lạ thường.']}]},
+{id:'meo',title:'Con mèo giữ thư viện',by:'Truyện mẫu',color:'#c2462c',chapters:[
+{t:'Chương 1: Vị khách không mời',p:[
+'Thư viện nhỏ ở cuối phố có một thủ thư già tên là bà Hạnh, và từ mùa đông năm ngoái, có thêm một con mèo mướp tên là Bánh Quy.',
+'Không ai biết Bánh Quy từ đâu tới. Một buổi sáng, bà Hạnh mở cửa và thấy nó đang nằm cuộn tròn trên chồng báo cũ, ngủ ngon như thể đó là nhà của nó từ lâu.',
+'— Ở đây là nơi đọc sách, không phải chỗ cho mèo, — bà Hạnh nói, giọng nghiêm nhưng tay vẫn đặt một đĩa sữa nhỏ xuống sàn.',
+'Bánh Quy liếm sạch đĩa sữa, rồi đi một vòng quanh các giá sách, đuôi dựng cao như một người đi kiểm tra. Cuối cùng, nó nhảy lên bậu cửa sổ chỗ có nắng, nằm xuống, và từ đó không bao giờ rời đi nữa.']},
+{t:'Chương 2: Cuốn sách bị mất',p:[
+'Một chiều thứ Bảy, cậu bé Nam hớt hải chạy vào thư viện. Cậu làm mất cuốn truyện mượn tuần trước, mà mai đã đến hạn trả.',
+'— Cháu tìm khắp nhà rồi mà không thấy, — Nam nói, mắt đỏ hoe.',
+'Bà Hạnh chưa kịp trả lời thì Bánh Quy đã nhảy xuống khỏi bậu cửa. Nó đi thẳng tới góc đọc sách thiếu nhi, chui vào gầm chiếc ghế bành cũ và kêu meo một tiếng thật dài.',
+'Nam cúi xuống nhìn. Dưới gầm ghế, phủ một lớp bụi mỏng, là cuốn truyện bìa xanh lá mà cậu đang tìm.',
+'— Hôm thứ Bảy trước cháu ngồi đọc ở đây! — Nam reo lên. — Cháu quên mất!',
+'Từ hôm đó, mỗi khi có ai làm mất đồ trong thư viện, người ta lại hỏi Bánh Quy trước tiên. Còn bà Hạnh thì lặng lẽ treo lên cửa một tấm biển nhỏ: "Thư viện có mèo. Mèo biết đọc."']}]}
+];
+const COLORS=['#2d6a4f','#6b4f9e','#8a5a12','#1d4e89'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let custom=LS.get('dt_custom',[]);
+const prefs=Object.assign({fs:20,rate:1,theme:'auto',voice:'',engine:'device',pvoice:''},LS.get('dt_prefs',{}));
+const pos=LS.get('dt_pos',{});
+let last=LS.get('dt_last',null);
+const all=()=>STORIES.concat(custom);
+const find=id=>all().find(s=>s.id===id);
+const synth=window.speechSynthesis||null;
+let voices=[],cur=null,ch=0,sents=[],si=0,playing=false,token=0,curU=null,timerEnd=0,timerMin=0,tick=null,delArm=null;
+
+function splitSent(p){return (p.match(/[^.!?…]+(?:[.!?…]+["”’»)]*)?\s*/g)||[]).map(x=>x.trim()).filter(x=>/[\p{L}\p{N}]/u.test(x))}
+function savePrefs(){LS.set('dt_prefs',prefs)}
+function savePos(){if(!cur)return;pos[cur.id]={c:ch,s:si};LS.set('dt_pos',pos);last=cur.id;LS.set('dt_last',last)}
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2600)}
+
+/* ---- tủ truyện ---- */
+function progress(s){const p=pos[s.id];if(!p)return{pct:0,txt:s.chapters.length+' chương'};const pct=Math.round(((p.c)+(p.s>0?0.5:0))/s.chapters.length*100);return{pct:Math.min(100,Math.max(4,pct)),txt:'Đang ở chương '+(p.c+1)+'/'+s.chapters.length}}
+function renderLib(){
+  $('#books').innerHTML=all().map(s=>{const g=progress(s),own=s.by==='Truyện của bạn';return `<div class="book">
+    <div class="cover" style="background:${esc(s.color)}"><i></i>${esc(s.title)}</div>
+    <div><small>${esc(s.by)}</small><b>${esc(s.title)}</b><small>${esc(g.txt)}</small>
+      <div class="bar"><span style="width:${g.pct}%"></span></div>
+      <div class="brow"><button class="chip on" data-open="${esc(s.id)}">${pos[s.id]?'Đọc tiếp':'Bắt đầu đọc'}</button>
+      ${pos[s.id]?`<button class="chip" data-restart="${esc(s.id)}">Đọc lại từ đầu</button>`:''}
+      ${own?`<button class="chip" data-del="${esc(s.id)}">Xoá</button>`:''}</div></div></div>`}).join('')+
+  `<button class="add" id="addBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Dán truyện của bạn</button>`;
+  const ls=last&&find(last);
+  $('#resume').hidden=!ls;
+  $('#resumeInfo').textContent=ls?ls.title+' · chương '+((pos[ls.id]?.c||0)+1):'';
+}
+$('#books').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='addBtn')return openSheet('#addSheet');
+  if(b.dataset.open){const p=pos[b.dataset.open]||{c:0,s:0};return openStory(b.dataset.open,p.c,p.s)}
+  if(b.dataset.restart)return openStory(b.dataset.restart,0,0);
+  if(b.dataset.del){
+    if(delArm!==b.dataset.del){delArm=b.dataset.del;b.textContent='Bấm lần nữa để xoá';return}
+    custom=custom.filter(s=>s.id!==b.dataset.del);LS.set('dt_custom',custom);delete pos[b.dataset.del];LS.set('dt_pos',pos);
+    if(last===b.dataset.del){last=null;LS.set('dt_last',null)}delArm=null;renderLib();toast('Đã xoá truyện');
+  }
+});
+$('#resume').addEventListener('click',()=>{const p=pos[last]||{c:0,s:0};openStory(last,p.c,p.s)});
+
+/* ---- trình đọc ---- */
+function openStory(id,c,s){
+  cur=find(id);if(!cur)return;
+  ch=Math.min(c||0,cur.chapters.length-1);si=s||0;
+  $('#lib').hidden=true;$('#reader').hidden=false;$('#rtitle').textContent=cur.title;
+  renderChapter();savePos();
+  requestAnimationFrame(()=>scrollToSent(false));
+}
+function renderChapter(){
+  const c=cur.chapters[ch];sents=[];
+  const body=c.p.map(p=>'<p>'+splitSent(p).map(t=>{sents.push(t);return `<span data-i="${sents.length-1}">${esc(t)}</span>`}).join(' ')+'</p>').join('');
+  if(si>=sents.length)si=0;
+  const n=cur.chapters.length;
+  $('#text').innerHTML=`<h2>${esc(c.t)}</h2>${body}<div class="endnav">${ch>0?'<button data-go="-1">← Chương trước</button>':''}${ch<n-1?'<button data-go="1">Chương sau →</button>':'<button data-go="lib">Hết truyện · Về tủ truyện</button>'}</div>`;
+  mark();
+}
+function mark(){
+  document.querySelectorAll('.text span.on').forEach(x=>x.classList.remove('on'));
+  const el=document.querySelector(`.text span[data-i="${si}"]`);
+  if(el&&(playing||si>0))el.classList.add('on');
+  $('#pwhere').textContent='Chương '+(ch+1)+'/'+cur.chapters.length+' · câu '+(si+1)+'/'+sents.length;
+  $('#pprog').style.width=(sents.length?((si+1)/sents.length*100):0)+'%';
+}
+function scrollToSent(smooth){
+  const el=document.querySelector(`.text span[data-i="${si}"]`);
+  if(!el)return;
+  if(si===0&&!playing){window.scrollTo(0,0);return}
+  const r=el.getBoundingClientRect(),vh=window.innerHeight;
+  if(r.top<80||r.bottom>vh-170)window.scrollTo({top:window.scrollY+r.top-vh*0.35,behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'auto'});
+}
+$('#text').addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]');
+  if(g){const d=g.dataset.go;if(d==='lib')return goLib();return gotoChapter(ch+Number(d))}
+  const sp=e.target.closest('span[data-i]');if(!sp)return;
+  si=Number(sp.dataset.i);savePos();
+  if(playing)speak();else{mark();sp.classList.add('on')}
+});
+function gotoChapter(n){
+  if(n<0||n>=cur.chapters.length)return;
+  ch=n;si=0;renderChapter();savePos();window.scrollTo(0,0);
+  if(playing)speak();
+}
+function goLib(){stop();$('#reader').hidden=true;$('#lib').hidden=false;renderLib();window.scrollTo(0,0)}
+$('#back').addEventListener('click',goLib);
+let scT=null;
+window.addEventListener('scroll',()=>{
+  if(playing||$('#reader').hidden)return;
+  clearTimeout(scT);scT=setTimeout(()=>{
+    const spans=document.querySelectorAll('.text span[data-i]');
+    for(const s of spans){if(s.getBoundingClientRect().bottom>70){const i=Number(s.dataset.i);if(i!==si){si=i;savePos();mark()}break}}
+  },400);
+},{passive:true});
+
+/* ---- giọng đọc ---- */
+const isVi=v=>/^vi([-_]|$)/i.test(v.lang||'');
+function loadVoices(){
+  if(!synth)return;
+  voices=synth.getVoices()||[];
+  const vi=voices.filter(isVi).sort((a,b)=>(/google|online|natural|neural/i.test(b.name)?1:0)-(/google|online|natural|neural/i.test(a.name)?1:0));
+  const other=voices.filter(v=>!isVi(v));
+  const opt=v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})</option>`;
+  $('#voice').innerHTML=(vi.length?`<optgroup label="Tiếng Việt">${vi.map(opt).join('')}</optgroup>`:'<option value="">Mặc định của máy (vi-VN)</option>')+
+    (other.length?`<optgroup label="Giọng khác (đọc tiếng Việt kém)">${other.map(opt).join('')}</optgroup>`:'');
+  if(!prefs.voice||!voices.some(v=>v.voiceURI===prefs.voice))prefs.voice=vi[0]?vi[0].voiceURI:'';
+  $('#voice').value=prefs.voice;
+  $('#voiceHint').textContent=vi.length?'Máy có '+vi.length+' giọng tiếng Việt.':'Chưa thấy giọng tiếng Việt trên máy này.';
+  renderVbox(vi.length);
+}
+function renderVbox(nVi){
+  const b=$('#vbox');
+  if(!synth){b.className='vbox warn';b.innerHTML='<b>Trình duyệt này không đọc to được.</b>Hãy mở link bằng Chrome trên Android hoặc Safari trên iPhone.';return}
+  if(prefs.engine==='piper'){const v=curVoice();b.className='vbox';b.innerHTML='<b>Bộ đọc: giọng Piper'+(v?' · '+esc(v.name):'')+'</b>Đổi giọng hoặc thêm giọng trong nút tuỳ chỉnh khi đang đọc truyện.';return}
+  if(nVi){const v=voices.find(x=>x.voiceURI===prefs.voice);b.className='vbox';b.innerHTML='<b>Giọng đọc: '+esc(v?v.name:'tiếng Việt')+'</b>Đổi giọng và tốc độ trong nút tuỳ chỉnh khi đang đọc truyện.';return}
+  b.className='vbox warn';
+  b.innerHTML='<b>Chưa thấy giọng tiếng Việt trên máy này.</b>Máy vẫn sẽ thử đọc, nhưng có thể đọc sai dấu. Cách cài giọng miễn phí:<ol><li>Android: Cài đặt → Trợ năng (hoặc Ngôn ngữ) → Chuyển văn bản thành giọng nói → Công cụ của Google → Cài đặt dữ liệu giọng nói → Tiếng Việt.</li><li>iPhone: Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Việt → tải giọng Linh.</li></ol>Cài xong thì tải lại trang này.';
+}
+if(synth){loadVoices();if('onvoiceschanged' in synth)synth.onvoiceschanged=loadVoices;setTimeout(loadVoices,800);setTimeout(loadVoices,2500)}else renderVbox(0);
+function getVoice(){return voices.find(v=>v.voiceURI===prefs.voice)||voices.find(isVi)||null}
+function utter(text){
+  const u=new SpeechSynthesisUtterance(text);u.lang='vi-VN';const v=getVoice();if(v){u.voice=v;u.lang=v.lang.replace('_','-')}
+  u.rate=prefs.rate;return u;
+}
+function speak(){
+  if(prefs.engine==='piper')return piperSpeak();
+  if(!synth){toast('Trình duyệt này không đọc to được');return}
+  const t=++token;
+  if(synth.speaking||synth.pending)synth.cancel();
+  const u=utter(sents[si]);curU=u;
+  u.onend=()=>{if(t!==token||!playing)return;advance()};
+  u.onerror=e=>{if(t!==token)return;if(e.error==='interrupted'||e.error==='canceled')return;playing=false;ui();toast('Máy không đọc được câu này ('+e.error+')')};
+  mark();scrollToSent(true);
+  synth.speak(u);
+  if(synth.paused)synth.resume();
+}
+function advance(){
+  if(timerEnd&&Date.now()>=timerEnd){stop();setTimer(0);toast('Đã tự tắt theo hẹn giờ');return}
+  if(si<sents.length-1){si++;savePos();speak()}
+  else if(ch<cur.chapters.length-1){ch++;si=0;renderChapter();savePos();window.scrollTo(0,0);speak()}
+  else{playing=false;ui();savePos();toast('Hết truyện rồi')}
+}
+function stop(){playing=false;token++;stopAudio();if(synth&&(synth.speaking||synth.pending))synth.cancel();ui()}
+function ui(){$('#icoPlay').hidden=playing;$('#icoPause').hidden=!playing;$('#play').setAttribute('aria-label',playing?'Tạm dừng':'Nghe');if(cur)mark()}
+$('#play').addEventListener('click',()=>{if(playing){stop();return}if(prefs.engine==='piper')audioOn();playing=true;ui();speak()});
+$('#prevS').addEventListener('click',()=>{if(si>0){si--}else if(ch>0){gotoChapter(ch-1);return}savePos();playing?speak():(mark(),scrollToSent(true))});
+$('#nextS').addEventListener('click',()=>{if(si<sents.length-1){si++}else if(ch<cur.chapters.length-1){gotoChapter(ch+1);return}savePos();playing?speak():(mark(),scrollToSent(true))});
+$('#prevCh').addEventListener('click',()=>{si>0?gotoChapter(ch):gotoChapter(ch-1)});
+const RATES=[0.8,1,1.2,1.5,2];
+function setRate(r){P.cache.clear();prefs.rate=Math.round(r*10)/10;savePrefs();$('#rateBtn').textContent=prefs.rate.toFixed(1)+'×';$('#rate').value=prefs.rate;$('#rateVal').textContent=prefs.rate.toFixed(1)+'×';if(playing)speak()}
+$('#rateBtn').addEventListener('click',()=>{const i=RATES.findIndex(r=>r>prefs.rate+0.01);setRate(i<0?RATES[0]:RATES[i])});
+$('#rate').addEventListener('change',e=>setRate(Number(e.target.value)));
+$('#rate').addEventListener('input',e=>$('#rateVal').textContent=Number(e.target.value).toFixed(1)+'×');
+$('#voice').addEventListener('change',e=>{prefs.voice=e.target.value;savePrefs();renderVbox(voices.filter(isVi).length);if(playing)speak()});
+$('#testVoice').addEventListener('click',()=>{if(prefs.engine==='piper'){stop();audioOn();piperTest();return}if(!synth){toast('Trình duyệt này không đọc to được');return}stop();synth.speak(utter('Xin chào, đây là giọng đọc tiếng Việt trên máy của bạn.'))});
+
+
+/* ---- giọng Piper (chạy ngay trên trình duyệt) ---- */
+var P={cfg:null,sess:null,sessId:null,rt:null,phWasm:null,phData:null,loading:null,q:Promise.resolve(),cache:new Map(),ctx:null,src:null,pend:{},list:[],edit:null};
+const IDB={db:null,
+  open(){return this.db||(this.db=new Promise((res,rej)=>{const r=indexedDB.open('doc-truyen',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
+  async get(k){const d=await this.open();return new Promise((res,rej)=>{const q=d.transaction('f').objectStore('f').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
+  async put(k,v){const d=await this.open();return new Promise((res,rej)=>{const tx=d.transaction('f','readwrite');tx.objectStore('f').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})},
+  async del(k){const d=await this.open();return new Promise((res,rej)=>{const tx=d.transaction('f','readwrite');tx.objectStore('f').delete(k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}};
+const MB=n=>(n/1048576).toFixed(1)+' MB';
+function setPS(m){$('#pStatus').textContent=m}
+function busy(m){if(m)$('#pwhere').textContent=m;else if(cur)mark()}
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('không tải được '+src));document.head.appendChild(s)})}
+async function fetchBuf(url,label){
+  const r=await fetch(url);if(!r.ok)throw new Error('không tải được '+url+' ('+r.status+')');
+  const total=+(r.headers.get('Content-Length')||0);
+  if(!r.body||!r.body.getReader)return r.arrayBuffer();
+  const rd=r.body.getReader(),parts=[];let got=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;if(label)busy(label+' '+MB(got)+(total?' / '+MB(total):''))}
+  const out=new Uint8Array(got);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out.buffer;
+}
+function audioOn(){try{if(!P.ctx)P.ctx=new (window.AudioContext||window.webkitAudioContext)();P.ctx.resume()}catch(e){}}
+function stopAudio(){if(P.src){P.src.onended=null;try{P.src.stop()}catch(e){}P.src=null}}
+/* danh sách giọng đã lưu */
+async function loadList(){
+  try{
+    P.list=(await IDB.get('voices'))||[];
+    const old=await IDB.get('meta');
+    if(old){const blob=await IDB.get('onnx');const id='v'+Date.now();
+      if(blob){await IDB.put('m:'+id,blob);await IDB.put('c:'+id,old.cfg);P.list.push({id,name:old.name,size:old.size});await IDB.put('voices',P.list);if(!prefs.pvoice){prefs.pvoice=id;savePrefs()}}
+      await IDB.del('meta');await IDB.del('onnx')}
+  }catch(e){P.list=[]}
+  let ch2=false;for(const v of P.list){const n=nice(v.name);if(n!==v.name){v.name=n;ch2=true}}if(ch2)try{await IDB.put('voices',P.list)}catch(e){}
+  if(!P.list.some(v=>v.id===prefs.pvoice))prefs.pvoice=P.list[0]?P.list[0].id:'';
+}
+function curVoice(){return P?P.list.find(v=>v.id===prefs.pvoice):null}
+function dropSession(){if(P.sess&&P.sess.release)P.sess.release().catch(()=>{});P.sess=null;P.sessId=null;P.cfg=null;P.loading=null;P.cache.clear()}
+async function ensureRuntime(){
+  if(!P.rt)P.rt=(async()=>{
+    busy('Đang nạp bộ đọc…');
+    if(!window.ort)await loadScript('ort/ort.wasm.min.js');
+    ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;ort.env.wasm.wasmPaths=new URL('ort/',location.href).href;
+    if(!window.createPiperPhonemize)await loadScript('piper/piper_phonemize.js');
+    P.phWasm=await fetchBuf('piper/piper_phonemize.wasm');
+    const b64=new TextDecoder().decode(await fetchBuf('piper/piper_phonemize.data.b64.txt','Đang tải bộ đọc'));
+    busy('Đang giải nén bộ đọc…');
+    const bin=atob(b64.trim()),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    P.phData=u8.buffer;
+  })();
+  try{await P.rt}catch(e){P.rt=null;throw e}
+}
+async function ensurePiper(){
+  const v=curVoice();if(!v)throw new Error('nofile');
+  if(P.sess&&P.sessId===v.id)return;
+  if(P.sessId!==v.id)dropSession();
+  if(!P.loading)P.loading=(async()=>{
+    await ensureRuntime();
+    const blob=await IDB.get('m:'+v.id),cfg=await IDB.get('c:'+v.id);
+    if(!blob||!cfg)throw new Error('nofile');
+    busy('Đang mở giọng '+v.name+'…');
+    const sess=await ort.InferenceSession.create(new Uint8Array(await blob.arrayBuffer()),{executionProviders:['wasm']});
+    P.cfg=JSON.parse(cfg);P.sess=sess;P.sessId=v.id;
+  })();
+  try{await P.loading}catch(e){P.loading=null;throw e}
+}
+async function phonemize(text){
+  let ids=null;const errs=[];
+  const m=await createPiperPhonemize({print:d=>{try{ids=JSON.parse(d).phoneme_ids}catch(e){}},printErr:e=>errs.push(e),
+    wasmBinary:P.phWasm.slice(0),getPreloadedPackage:()=>P.phData.slice(0),locateFile:u=>'piper/'+u});
+  m.callMain(['-l',(P.cfg.espeak&&P.cfg.espeak.voice)||'vi','--input',JSON.stringify([{text}]),'--espeak_data','/espeak-ng-data']);
+  if(!ids||!ids.length)throw new Error('không tách được âm ('+errs.join(' ').slice(0,80)+')');
+  return ids;
+}
+async function pSynth(text){
+  const ids=await phonemize(text.replace(/^[—–-]\s*/,''));
+  const inf=P.cfg.inference||{};
+  const feeds={input:new ort.Tensor('int64',BigInt64Array.from(ids,x=>BigInt(x)),[1,ids.length]),
+    input_lengths:new ort.Tensor('int64',BigInt64Array.from([BigInt(ids.length)]),[1]),
+    scales:new ort.Tensor('float32',Float32Array.from([inf.noise_scale??0.667,(inf.length_scale??1)/prefs.rate,inf.noise_w??0.8]),[3])};
+  if((P.cfg.num_speakers||1)>1)feeds.sid=new ort.Tensor('int64',BigInt64Array.from([0n]),[1]);
+  const r=await P.sess.run(feeds);
+  const pcm=r.output.data;
+  const b=P.ctx.createBuffer(1,pcm.length,P.cfg.audio.sample_rate);b.copyToChannel(pcm,0);return b;
+}
+function getBuf(key,text){
+  key=P.sessId+':'+key;
+  if(P.cache.has(key))return P.cache.get(key);
+  const p=P.q.then(()=>pSynth(text));P.q=p.catch(()=>{});
+  P.cache.set(key,p);p.catch(()=>P.cache.delete(key));
+  if(P.cache.size>8)P.cache.delete(P.cache.keys().next().value);
+  return p;
+}
+function piperErr(e){return e.message==='nofile'?'Chưa có giọng Piper nào. Mở Tuỳ chỉnh để thêm giọng từ file.':'Không chạy được giọng Piper: '+e.message}
+async function piperSpeak(){
+  const t=++token;stopAudio();if(synth&&(synth.speaking||synth.pending))synth.cancel();
+  mark();scrollToSent(true);
+  try{
+    await ensurePiper();
+    if(t!==token||!playing)return;
+    const key=cur.id+':'+ch+':'+si;
+    if(!P.cache.has(P.sessId+':'+key))busy('Đang tạo giọng đọc…');
+    const b=await getBuf(key,sents[si]);
+    if(t!==token||!playing)return;
+    busy('');
+    const s=P.ctx.createBufferSource();s.buffer=b;s.connect(P.ctx.destination);
+    s.onended=()=>{if(t!==token||!playing)return;advance()};
+    P.src=s;s.start();
+    if(si+1<sents.length)getBuf(cur.id+':'+ch+':'+(si+1),sents[si+1]).catch(()=>{});
+  }catch(e){if(t!==token)return;playing=false;ui();busy('');toast(piperErr(e));setPS(piperErr(e))}
+}
+async function piperTest(){
+  const t=token;
+  try{setPS('Đang nạp giọng…');await ensurePiper();setPS('Đang tạo câu thử…');
+    const b=await pSynth('Xin chào, đây là giọng '+curVoice().name+', chạy ngay trên máy của bạn.');
+    if(t!==token)return;const s=P.ctx.createBufferSource();s.buffer=b;s.connect(P.ctx.destination);P.src=s;s.start();busy('');renderPiper()}
+  catch(e){busy('');setPS(piperErr(e))}
+}
+const ENGINES=[['device','Giọng của máy'],['piper','Giọng Piper']];
+function renderPiper(){
+  $('#engines').innerHTML=ENGINES.map(([k,n])=>`<button class="chip${k===prefs.engine?' on':''}" data-en="${k}">${n}</button>`).join('');
+  $('#piperBox').hidden=prefs.engine!=='piper';$('#voiceRow').hidden=prefs.engine==='piper';
+  $('#plist').innerHTML=P.list.map(v=>P.edit===v.id?
+    `<div class="prow"><input type="text" id="pName" value="${esc(v.name)}" aria-label="Tên giọng"><button class="chip on" data-psave="${esc(v.id)}">Lưu</button></div>`:
+    `<div class="prow"><button class="chip pick${v.id===prefs.pvoice?' on':''}" data-pv="${esc(v.id)}">${esc(v.name)} <small>${MB(v.size)}</small></button><button class="chip" data-pren="${esc(v.id)}">Đổi tên</button><button class="chip" data-pdel="${esc(v.id)}">Xoá</button></div>`).join('');
+  const v=curVoice();
+  setPS(!window.indexedDB?'Trình duyệt này không lưu được file giọng.':P.list.length?'Đang dùng giọng '+v.name+'. Máy đã lưu '+P.list.length+' giọng.':'Chưa có giọng Piper nào trên máy.');
+  renderVbox(voices.filter(isVi).length);
+}
+$('#engines').addEventListener('click',e=>{const b=e.target.closest('[data-en]');if(!b)return;stop();prefs.engine=b.dataset.en;savePrefs();renderPiper()});
+$('#plist').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.pv){stop();prefs.pvoice=b.dataset.pv;savePrefs();renderPiper();return}
+  if(b.dataset.pren){P.edit=b.dataset.pren;renderPiper();const i=$('#pName');if(i){i.focus();i.select()}return}
+  if(b.dataset.psave){const v=P.list.find(x=>x.id===b.dataset.psave),n=$('#pName').value.trim();if(v&&n)v.name=n.slice(0,40);P.edit=null;try{await IDB.put('voices',P.list)}catch(err){}renderPiper();return}
+  if(b.dataset.pdel){
+    const id=b.dataset.pdel;
+    if(delArm!==id){delArm=id;b.textContent='Bấm lần nữa để xoá';return}
+    delArm=null;stop();if(P.sessId===id)dropSession();
+    P.list=P.list.filter(v=>v.id!==id);
+    try{await IDB.del('m:'+id);await IDB.del('c:'+id);await IDB.put('voices',P.list)}catch(err){}
+    if(prefs.pvoice===id){prefs.pvoice=P.list[0]?P.list[0].id:'';savePrefs()}
+    renderPiper();toast('Đã xoá giọng khỏi máy');
+  }
+});
+const NICE={ngochuyen:'Ngọc Huyền',huyenngoc:'Huyền Ngọc',ngochuyennew:'Ngọc Huyền mới'};
+const nice=k=>NICE[k.toLowerCase().replace(/^voices_/,'')]||k.replace(/^voices_/,'');
+const baseOf=n=>n.replace(/\.json$/i,'').replace(/(\.onnx)+$/i,'').replace(/\s*\(\d+\)$/,'');
+$('#pFiles').addEventListener('change',async e=>{
+  for(const f of e.target.files){
+    const isJ=/\.json$/i.test(f.name),isO=!isJ&&/\.onnx$/i.test(f.name);if(!isJ&&!isO)continue;
+    const k=baseOf(f.name);(P.pend[k]=P.pend[k]||{})[isJ?'j':'o']=f;
+  }
+  e.target.value='';
+  let ks=Object.keys(P.pend);
+  const lj=ks.filter(k=>P.pend[k].j&&!P.pend[k].o),lo=ks.filter(k=>P.pend[k].o&&!P.pend[k].j);
+  if(lj.length===1&&lo.length===1){P.pend[lo[0]].j=P.pend[lj[0]].j;delete P.pend[lj[0]];ks=Object.keys(P.pend)}
+  const ready=ks.filter(k=>P.pend[k].j&&P.pend[k].o),errs=[];let added=0,lastId='';
+  for(const k of ready){
+    const {j,o}=P.pend[k];delete P.pend[k];
+    try{
+      const cfg=JSON.parse(await j.text());
+      if(!cfg.audio||!cfg.phoneme_id_map)throw new Error('file .json không phải cấu hình giọng Piper');
+      if(cfg.phoneme_type&&cfg.phoneme_type!=='espeak')throw new Error('kiểu tách âm '+cfg.phoneme_type+' chưa được hỗ trợ');
+      setPS('Đang lưu giọng '+k+' vào trình duyệt…');
+      const id='v'+Date.now()+Math.random().toString(36).slice(2,6);
+      await IDB.put('m:'+id,o);await IDB.put('c:'+id,JSON.stringify(cfg));
+      P.list.push({id,name:nice(k),size:o.size});await IDB.put('voices',P.list);
+      added++;lastId=id;
+    }catch(err){errs.push(k+': '+err.message)}
+  }
+  if(added){prefs.engine='piper';prefs.pvoice=lastId;savePrefs()}
+  renderPiper();
+  const left=Object.keys(P.pend).map(k=>k+' (thiếu file '+(P.pend[k].j?'.onnx':'.onnx.json')+')');
+  if(errs.length)setPS('Không lưu được '+errs.join('; '));
+  else if(left.length)setPS((added?'Đã thêm '+added+' giọng. ':'')+'Còn chờ: '+left.join(', ')+'.');
+  if(added)toast('Đã thêm '+added+' giọng. Bấm Nghe thử giọng.');
+});
+
+/* ---- hẹn giờ ---- */
+function setTimer(m){
+  timerMin=m;timerEnd=m?Date.now()+m*60000:0;clearInterval(tick);
+  $('#timers').innerHTML=[0,15,30,60].map(x=>`<button class="chip${x===m?' on':''}" data-t="${x}">${x?x+' phút':'Không'}</button>`).join('');
+  const show=()=>{if(!timerEnd){$('#ptimer').textContent='';return}const left=Math.max(0,Math.ceil((timerEnd-Date.now())/60000));$('#ptimer').textContent='Tự tắt sau '+left+' phút';if(left===0&&playing){stop();setTimer(0);toast('Đã tự tắt theo hẹn giờ')}};
+  show();if(m)tick=setInterval(show,15000);
+}
+$('#timers').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)setTimer(Number(b.dataset.t))});
+
+/* ---- giao diện đọc ---- */
+const THEMES=[['auto','Theo máy'],['light','Sáng'],['paper','Giấy'],['dark','Tối']];
+function applyLook(){
+  const r=$('#reader');r.className='reader'+(prefs.theme==='auto'?'':' t-'+prefs.theme);
+  $('#text').style.setProperty('--fs',prefs.fs+'px');$('#fsVal').textContent=prefs.fs+' px';
+  $('#themes').innerHTML=THEMES.map(([k,n])=>`<button class="chip${k===prefs.theme?' on':''}" data-th="${k}">${n}</button>`).join('');
+}
+$('#themes').addEventListener('click',e=>{const b=e.target.closest('[data-th]');if(!b)return;prefs.theme=b.dataset.th;savePrefs();applyLook()});
+$('#fsDown').addEventListener('click',()=>{prefs.fs=Math.max(14,prefs.fs-2);savePrefs();applyLook()});
+$('#fsUp').addEventListener('click',()=>{prefs.fs=Math.min(34,prefs.fs+2);savePrefs();applyLook()});
+
+/* ---- bảng ---- */
+let openId=null;
+function openSheet(id){closeSheet();openId=id;$('#shade').hidden=false;$(id).hidden=false}
+function closeSheet(){if(openId)$(openId).hidden=true;openId=null;$('#shade').hidden=true}
+$('#shade').addEventListener('click',closeSheet);
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeSheet));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+$('#openSet').addEventListener('click',()=>openSheet('#setSheet'));
+$('#openCh').addEventListener('click',()=>{
+  $('#chlist').innerHTML=cur.chapters.map((c,i)=>`<button class="${i===ch?'on':''}" data-ch="${i}">${esc(c.t)}</button>`).join('');
+  openSheet('#chSheet');
+});
+$('#chlist').addEventListener('click',e=>{const b=e.target.closest('[data-ch]');if(!b)return;closeSheet();gotoChapter(Number(b.dataset.ch))});
+
+/* ---- dán truyện ---- */
+$('#addSave').addEventListener('click',()=>{
+  const raw=$('#addText').value.replace(/\r/g,'').trim();
+  if(raw.length<10){toast('Hãy dán nội dung truyện trước');return}
+  const title=$('#addTitle').value.trim()||'Truyện của tôi';
+  const chapters=[];let curC=null;
+  for(const line of raw.split(/\n+/).map(x=>x.trim()).filter(Boolean)){
+    if(/^(chương|chuong|hồi|phần)\s+[\p{N}IVXLC]+/iu.test(line)&&line.length<120){curC={t:line,p:[]};chapters.push(curC)}
+    else{if(!curC){curC={t:'Chương 1',p:[]};chapters.push(curC)}curC.p.push(line)}
+  }
+  const ok=chapters.filter(c=>c.p.length);
+  if(!ok.length){toast('Không tìm thấy nội dung để đọc');return}
+  const s={id:'u'+Date.now(),title,by:'Truyện của bạn',color:COLORS[custom.length%COLORS.length],chapters:ok};
+  custom.push(s);LS.set('dt_custom',custom);
+  $('#addText').value='';$('#addTitle').value='';closeSheet();renderLib();toast('Đã lưu "'+title+'" · '+ok.length+' chương');
+});
+
+document.addEventListener('visibilitychange',()=>{if(document.hidden)savePos()});
+setRate(prefs.rate);applyLook();setTimer(0);renderLib();renderPiper();loadList().then(renderPiper);
+}
+</script>
+</body>
+</html>
