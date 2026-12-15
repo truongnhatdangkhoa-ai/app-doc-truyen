@@ -458,6 +458,10 @@ async function loadList(){
   let ch2=false;for(const v of P.list){const n=nice(v.name);if(n!==v.name){v.name=n;ch2=true}}if(ch2)try{await IDB.put('voices',P.list)}catch(e){}
   if(!P.list.some(v=>v.id===prefs.pvoice))prefs.pvoice=P.list[0]?P.list[0].id:'';
 }
+const IS_APP=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+const HF_VOICE={ngochuyennew:'https://huggingface.co/nmh19xx/mhtools-piper-voices/resolve/main/ngochuyennew.onnx',
+  ngochuyen:'https://huggingface.co/psilab/piper-tts-finetune/resolve/main/tts-model/vi/ngochuyen.onnx',
+  huyenngoc:'https://huggingface.co/fox3000foxy/piper-voices-collection/resolve/main/LJKJHI--pipertts/voices_huyenngoc.onnx.onnx'};
 const BUILTIN=[{id:'ngochuyennew',name:'Ngọc Huyền mới',size:63516050,parts:3},{id:'ngochuyen',name:'Ngọc Huyền',size:63516050,parts:3},{id:'huyenngoc',name:'Huyền Ngọc',size:63516054,parts:3}];
 /* mỗi phần giọng là một file .wasm hợp lệ, dữ liệu nằm trong phần tuỳ chọn "piper-voice" */
 function unwrap(u8){
@@ -469,9 +473,16 @@ async function dlVoice(id){
   const bv=BUILTIN.find(x=>x.id===id);if(!bv||P.dl)return;
   P.dl=id;renderPiper();
   try{
-    const cfg=JSON.parse(new TextDecoder().decode(await fetchBuf('voices/'+id+'.onnx.json')));
+    const hf=IS_APP&&HF_VOICE[id];
+    const cfg=JSON.parse(new TextDecoder().decode(await fetchBuf(hf?hf+'.json':'voices/'+id+'.onnx.json')));
     const bufs=[];let done=0;
-    for(let i=0;i<bv.parts;i++){
+    if(hf){
+      /* trong app Android: tải thẳng một file từ Hugging Face */
+      const r=await fetch(hf);if(!r.ok)throw new Error('không tải được giọng ('+r.status+')');
+      if(r.body&&r.body.getReader){const rd=r.body.getReader();for(;;){const {done:end,value}=await rd.read();if(end)break;bufs.push(value);done+=value.length;setPS('Đang tải giọng '+bv.name+': '+MB(done)+' / '+MB(bv.size))}}
+      else{const x=new Uint8Array(await r.arrayBuffer());bufs.push(x);done=x.length}
+    }
+    else for(let i=0;i<bv.parts;i++){
       const r=await fetch('voices/'+id+'.'+i+'.wasm');if(!r.ok)throw new Error('không tải được phần '+(i+1)+' ('+r.status+')');
       const chunks=[];let n=0;
       if(r.body&&r.body.getReader){const rd=r.body.getReader();for(;;){const {done:end,value}=await rd.read();if(end)break;chunks.push(value);n+=value.length;setPS('Đang tải giọng '+bv.name+': '+MB(done+n)+' / '+MB(bv.size))}}
