@@ -64,7 +64,7 @@ button{cursor:pointer}
 .top h1{flex:1;font:600 16px/1.2 "Be Vietnam Pro",sans-serif;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ib{width:44px;height:44px;flex:none;display:grid;place-items:center;border:0;background:none;border-radius:12px;color:inherit}
 .ib svg{width:24px;height:24px}
-.text{max-width:680px;margin:0 auto;padding:24px max(18px,env(safe-area-inset-left,0px)) 190px;font-family:Literata,Georgia,serif;font-size:var(--fs,20px);line-height:1.75}
+.text{max-width:680px;margin:0 auto;padding:24px max(18px,env(safe-area-inset-left,0px)) 200px;font-family:Literata,Georgia,serif;font-size:var(--fs,20px);line-height:var(--lh,1.75);letter-spacing:var(--ls,0)}
 .text h2{font:700 1.3em/1.2 Literata,Georgia,serif;margin:.4em 0 1em}
 .text p{margin:0 0 1em}
 .text span{border-radius:4px;transition:background .2s}
@@ -74,13 +74,12 @@ button{cursor:pointer}
 .player{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--deep);color:#fff;padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}
 .player .wrap{max-width:680px;padding-top:10px}
 .pinfo{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:#cfe3e7}
-.pbar{height:4px;background:rgba(255,255,255,.2);border-radius:2px;margin:6px 0 8px;overflow:hidden}
-.pbar span{display:block;height:100%;background:var(--acc);width:0}
-.ctl{display:flex;align-items:center;justify-content:space-between;gap:4px}
-.ctl .ib{color:#fff}
+.seek{display:block;width:100%;height:30px;margin:2px 0 4px;accent-color:var(--acc)}
+.ctl{display:flex;align-items:center;justify-content:space-between;gap:0}
+.ctl .ib{color:#fff;width:40px}
 .play{width:64px;height:64px;border-radius:50%;border:0;background:var(--acc);color:#1a0a05;display:grid;place-items:center}
 .play svg{width:30px;height:30px}
-.rate{min-width:56px;height:44px;border:1px solid rgba(255,255,255,.35);border-radius:12px;background:none;color:#fff;font-weight:600;font-size:15px}
+.rate{min-width:48px;padding:0 4px;height:44px;border:1px solid rgba(255,255,255,.35);border-radius:12px;background:none;color:#fff;font-weight:600;font-size:15px}
 .toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;max-width:calc(100% - 32px);text-align:center}
 
 /* bảng tuỳ chỉnh */
@@ -100,6 +99,11 @@ textarea{min-height:220px;resize:vertical;line-height:1.5}
 .btn{min-height:48px;padding:0 18px;border-radius:12px;border:0;background:var(--deep);color:#fff;font-weight:600}
 .chlist button{display:flex;width:100%;text-align:start;gap:10px;min-height:52px;align-items:center;padding:8px 12px;border:0;border-radius:12px;background:none;font-size:16px}
 .chlist button.on{background:var(--card);font-weight:600}
+.chfind{display:flex;gap:8px;margin-bottom:6px}.chfind input{flex:1;width:auto}
+#chlist{position:relative;height:min(58vh,560px);overflow:auto;overscroll-behavior:contain}
+#chlist button{position:absolute;left:0;right:0;height:52px;min-height:0}
+#chlist button small{flex:none;min-width:3.2em;color:var(--mut);font-size:13px}
+#chlist button span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .hint{font-size:13px;color:var(--mut);margin:6px 0 0}
 .hint a{color:var(--accd)}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
@@ -161,12 +165,13 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
   <article class="text" id="text"></article>
   <div class="player"><div class="wrap">
     <div class="pinfo"><span id="pwhere"></span><span id="ptimer"></span></div>
-    <div class="pbar"><span id="pprog"></span></div>
+    <input type="range" class="seek" id="seek" min="0" max="0" step="1" value="0" aria-label="Tua đến câu">
     <div class="ctl">
       <button class="ib" id="prevCh" aria-label="Chương trước"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
       <button class="ib" id="prevS" aria-label="Câu trước"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg></button>
       <button class="play" id="play" aria-label="Nghe"><svg id="icoPlay" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><svg id="icoPause" viewBox="0 0 24 24" fill="currentColor" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
       <button class="ib" id="nextS" aria-label="Câu sau"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></svg></button>
+      <button class="ib" id="nextCh" aria-label="Chương sau"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
       <button class="rate" id="rateBtn" aria-label="Tốc độ đọc">1.0×</button>
     </div>
   </div></div>
@@ -177,8 +182,9 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
 <div class="sheet" id="setSheet" hidden role="dialog" aria-label="Tuỳ chỉnh"><div>
   <div class="grab"></div>
   <h3>Tuỳ chỉnh <button class="ib" data-close aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
-  <div class="row"><span class="lb">Cỡ chữ <span class="val" id="fsVal"></span></span>
-    <div class="seg"><button class="chip" id="fsDown" aria-label="Chữ nhỏ hơn">A−</button><button class="chip" id="fsUp" aria-label="Chữ to hơn">A+</button></div></div>
+  <div class="row"><label for="fsR">Cỡ chữ <span class="val" id="fsVal"></span></label><input type="range" id="fsR" min="12" max="40" step="1"></div>
+  <div class="row"><label for="lhR">Giãn dòng <span class="val" id="lhVal"></span></label><input type="range" id="lhR" min="1.2" max="2.6" step="0.05"></div>
+  <div class="row"><label for="lsR">Giãn chữ <span class="val" id="lsVal"></span></label><input type="range" id="lsR" min="0" max="0.15" step="0.005"></div>
   <div class="row"><span class="lb">Nền</span><div class="seg" id="themes"></div></div>
   <div class="row"><label for="rate">Tốc độ đọc <span class="val" id="rateVal"></span></label><input type="range" id="rate" min="0.5" max="2" step="0.1"></div>
   <div class="row"><span class="lb">Bộ đọc</span><div class="seg" id="engines"></div></div>
@@ -197,6 +203,8 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
 <div class="sheet" id="chSheet" hidden role="dialog" aria-label="Danh sách chương"><div>
   <div class="grab"></div>
   <h3>Chương <button class="ib" data-close aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+  <div class="chfind"><input type="text" id="chq" placeholder="Gõ số chương hoặc tên chương" inputmode="search" enterkeyhint="go" autocomplete="off" aria-label="Tìm chương"><button class="chip on" id="chGo">Đến</button></div>
+  <p class="hint" id="chInfo" style="margin:0 0 8px"></p>
   <div class="chlist" id="chlist"></div>
 </div></div>
 
@@ -251,13 +259,13 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let custom=LS.get('dt_custom',[]);
-const prefs=Object.assign({fs:20,rate:1,theme:'auto',voice:'',engine:'device',pvoice:''},LS.get('dt_prefs',{}));
+const prefs=Object.assign({fs:20,lh:1.75,ls:0,rate:1,theme:'auto',voice:'',engine:'device',pvoice:''},LS.get('dt_prefs',{}));
 const pos=LS.get('dt_pos',{});
 let last=LS.get('dt_last',null);
 const all=()=>STORIES.concat(custom);
 const find=id=>all().find(s=>s.id===id);
 const synth=window.speechSynthesis||null;
-let voices=[],cur=null,ch=0,sents=[],si=0,playing=false,token=0,curU=null,timerEnd=0,timerMin=0,tick=null,delArm=null;
+let seeking=false,voices=[],cur=null,ch=0,sents=[],si=0,playing=false,token=0,curU=null,timerEnd=0,timerMin=0,tick=null,delArm=null;
 
 function splitSent(p){return (p.match(/[^.!?…]+(?:[.!?…]+["”’»)]*)?\s*/g)||[]).map(x=>x.trim()).filter(x=>/[\p{L}\p{N}]/u.test(x))}
 function savePrefs(){LS.set('dt_prefs',prefs)}
@@ -329,7 +337,7 @@ function mark(){
   const el=document.querySelector(`.text span[data-i="${si}"]`);
   if(el&&(playing||si>0))el.classList.add('on');
   $('#pwhere').textContent='Chương '+(ch+1)+'/'+cur.chapters.length+' · câu '+(si+1)+'/'+sents.length;
-  $('#pprog').style.width=(sents.length?((si+1)/sents.length*100):0)+'%';
+  if(!seeking){const sk=$('#seek');sk.max=Math.max(0,sents.length-1);sk.value=si}
 }
 function scrollToSent(smooth){
   const el=document.querySelector(`.text span[data-i="${si}"]`);
@@ -413,6 +421,12 @@ function ui(){$('#icoPlay').hidden=playing;$('#icoPause').hidden=!playing;$('#pl
 $('#play').addEventListener('click',()=>{if(playing){stop();return}if(prefs.engine==='piper')audioOn();playing=true;ui();speak()});
 $('#prevS').addEventListener('click',()=>{if(si>0){si--}else if(ch>0){gotoChapter(ch-1);return}savePos();playing?speak():(mark(),scrollToSent(true))});
 $('#nextS').addEventListener('click',()=>{if(si<sents.length-1){si++}else if(ch<cur.chapters.length-1){gotoChapter(ch+1);return}savePos();playing?speak():(mark(),scrollToSent(true))});
+$('#nextCh').addEventListener('click',()=>{if(ch<cur.chapters.length-1)gotoChapter(ch+1);else toast('Đây là chương cuối')});
+/* thanh tua: kéo để đi nhanh tới câu bất kỳ trong chương, thả tay thì đọc tiếp từ đó */
+$('#seek').addEventListener('input',e=>{seeking=true;const i=Number(e.target.value);
+  $('#pwhere').textContent='Chương '+(ch+1)+'/'+cur.chapters.length+' · câu '+(i+1)+'/'+sents.length;
+  const el=document.querySelector(`.text span[data-i="${i}"]`);if(el)window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-window.innerHeight*0.35})});
+$('#seek').addEventListener('change',e=>{seeking=false;si=Number(e.target.value);savePos();if(playing)speak();else{mark();const el=document.querySelector(`.text span[data-i="${si}"]`);if(el)el.classList.add('on')}});
 $('#prevCh').addEventListener('click',()=>{si>0?gotoChapter(ch):gotoChapter(ch-1)});
 const RATES=[0.8,1,1.2,1.5,2];
 function setRate(r){P.cache.clear();prefs.rate=Math.round(r*10)/10;savePrefs();$('#rateBtn').textContent=prefs.rate.toFixed(1)+'×';$('#rate').value=prefs.rate;$('#rateVal').textContent=prefs.rate.toFixed(1)+'×';if(playing)speak()}
@@ -657,12 +671,18 @@ $('#timers').addEventListener('click',e=>{const b=e.target.closest('[data-t]');i
 const THEMES=[['auto','Theo máy'],['light','Sáng'],['paper','Giấy'],['dark','Tối']];
 function applyLook(){
   const r=$('#reader');r.className='reader'+(prefs.theme==='auto'?'':' t-'+prefs.theme);
-  $('#text').style.setProperty('--fs',prefs.fs+'px');$('#fsVal').textContent=prefs.fs+' px';
+  const t=$('#text').style;t.setProperty('--fs',prefs.fs+'px');t.setProperty('--lh',prefs.lh);t.setProperty('--ls',prefs.ls+'em');
+  $('#fsVal').textContent=prefs.fs+' px';$('#lhVal').textContent=Number(prefs.lh).toFixed(2)+'×';$('#lsVal').textContent=prefs.ls?'+'+Math.round(prefs.ls*1000)/10+'%':'bình thường';
+  $('#fsR').value=prefs.fs;$('#lhR').value=prefs.lh;$('#lsR').value=prefs.ls;
   $('#themes').innerHTML=THEMES.map(([k,n])=>`<button class="chip${k===prefs.theme?' on':''}" data-th="${k}">${n}</button>`).join('');
 }
 $('#themes').addEventListener('click',e=>{const b=e.target.closest('[data-th]');if(!b)return;prefs.theme=b.dataset.th;savePrefs();applyLook()});
-$('#fsDown').addEventListener('click',()=>{prefs.fs=Math.max(14,prefs.fs-2);savePrefs();applyLook()});
-$('#fsUp').addEventListener('click',()=>{prefs.fs=Math.min(34,prefs.fs+2);savePrefs();applyLook()});
+/* thanh trượt chữ: đổi ngay khi kéo, giữ chỗ đang đọc trên màn hình */
+for(const [id,k] of [['#fsR','fs'],['#lhR','lh'],['#lsR','ls']]){
+  $(id).addEventListener('input',e=>{const el=document.querySelector(`.text span[data-i="${si}"]`),top=el?el.getBoundingClientRect().top:null;
+    prefs[k]=Number(e.target.value);applyLook();if(el)window.scrollBy(0,el.getBoundingClientRect().top-top)});
+  $(id).addEventListener('change',savePrefs);
+}
 
 /* ---- bảng ---- */
 let openId=null;
@@ -672,10 +692,41 @@ $('#shade').addEventListener('click',closeSheet);
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeSheet));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 $('#openSet').addEventListener('click',()=>openSheet('#setSheet'));
+/* danh sách chương: chỉ vẽ những dòng đang thấy, nên truyện hàng chục nghìn chương vẫn mở ngay */
+const CHV={rows:[],h:52,norm:null,normFor:null};
+const fold=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
+function chNorm(){if(CHV.normFor!==cur){CHV.norm=cur.chapters.map(c=>fold(c.t));CHV.normFor=cur}return CHV.norm}
+function chDraw(){
+  const box=$('#chlist'),h=CHV.h,from=Math.max(0,Math.floor(box.scrollTop/h)-6),to=Math.min(CHV.rows.length,from+Math.ceil(box.clientHeight/h)+12);
+  let html=`<div style="height:${CHV.rows.length*h}px"></div>`;
+  for(let k=from;k<to;k++){const i=CHV.rows[k],c=cur.chapters[i];html+=`<button class="${i===ch?'on':''}" data-ch="${i}" style="top:${k*h}px"><small>${i+1}</small><span>${esc(c.t)}</span></button>`}
+  box.innerHTML=html;
+}
+function chFilter(){
+  const q=$('#chq').value.trim(),n=cur.chapters.length;
+  if(!q){CHV.rows=Array.from({length:n},(_,i)=>i);$('#chInfo').textContent=n+' chương. Gõ số để nhảy tới chương đó.'}
+  else{
+    const f=fold(q),norm=chNorm(),num=/^\d+$/.test(q)?Number(q):0,rows=[];
+    if(num>=1&&num<=n)rows.push(num-1);
+    const re=num?new RegExp('(^|\\D)'+q+'(\\D|$)'):null;
+    for(let i=0;i<n;i++){if(i===num-1)continue;if(re?re.test(norm[i]):norm[i].includes(f))rows.push(i)}
+    CHV.rows=rows;$('#chInfo').textContent=rows.length?'Thấy '+rows.length+' chương.':'Không thấy chương nào.';
+  }
+  $('#chlist').scrollTop=0;chDraw();
+}
+function chGo(){
+  const q=$('#chq').value.trim(),n=cur.chapters.length;
+  if(/^\d+$/.test(q)){const k=Number(q);if(k<1||k>n){toast('Truyện có '+n+' chương');return}closeSheet();gotoChapter(k-1);return}
+  if(CHV.rows.length){closeSheet();gotoChapter(CHV.rows[0])}
+}
 $('#openCh').addEventListener('click',()=>{
-  $('#chlist').innerHTML=cur.chapters.map((c,i)=>`<button class="${i===ch?'on':''}" data-ch="${i}">${esc(c.t)}</button>`).join('');
-  openSheet('#chSheet');
+  $('#chq').value='';openSheet('#chSheet');chFilter();
+  const k=CHV.rows.indexOf(ch);$('#chlist').scrollTop=Math.max(0,k*CHV.h-$('#chlist').clientHeight/2+CHV.h/2);chDraw();
 });
+$('#chlist').addEventListener('scroll',()=>{if(!CHV.raf)CHV.raf=requestAnimationFrame(()=>{CHV.raf=0;chDraw()})},{passive:true});
+let chT=null;$('#chq').addEventListener('input',()=>{clearTimeout(chT);chT=setTimeout(chFilter,120)});
+$('#chq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();chGo()}});
+$('#chGo').addEventListener('click',chGo);
 $('#chlist').addEventListener('click',e=>{const b=e.target.closest('[data-ch]');if(!b)return;closeSheet();gotoChapter(Number(b.dataset.ch))});
 
 /* ---- thêm truyện: dán chữ hoặc mở file ---- */
@@ -894,6 +945,7 @@ $('#addFile').addEventListener('change',async e=>{
 });
 
 document.addEventListener('visibilitychange',()=>{if(document.hidden)savePos()});
+window.addEventListener('pagehide',savePos);
 setRate(prefs.rate);applyLook();setTimer(0);renderLib();renderPiper();loadList().then(renderPiper);loadCustom();
 }
 </script>

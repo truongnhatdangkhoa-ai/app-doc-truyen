@@ -6,6 +6,8 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import android.content.SharedPreferences;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -43,6 +45,45 @@ public class DocTruyenPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("Không bật được chế độ đọc nền: " + e.getMessage());
         }
+    }
+
+    private SharedPreferences store() {
+        return getContext().getSharedPreferences("doctruyen", android.content.Context.MODE_PRIVATE);
+    }
+
+    /** Ghi ngay xuống bộ nhớ máy (commit), để chỗ đang đọc không mất khi app bị tắt đột ngột. */
+    @PluginMethod
+    public void saveKv(PluginCall call) {
+        String key = call.getString("key");
+        if (key == null) {
+            call.reject("thiếu key");
+            return;
+        }
+        SharedPreferences.Editor e = store().edit();
+        String v = call.getString("value");
+        if (v == null) e.remove(key);
+        else e.putString(key, v);
+        e.commit();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void loadKv(PluginCall call) {
+        JSObject out = new JSObject();
+        JSArray keys = call.getArray("keys", new JSArray());
+        SharedPreferences sp = store();
+        try {
+            for (int i = 0; i < keys.length(); i++) {
+                String k = keys.getString(i);
+                if (sp.contains(k)) out.put(k, sp.getString(k, null));
+            }
+        } catch (Exception ex) {
+            call.reject("không đọc được: " + ex.getMessage());
+            return;
+        }
+        JSObject r = new JSObject();
+        r.put("values", out);
+        call.resolve(r);
     }
 
     @PluginMethod

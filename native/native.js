@@ -36,6 +36,14 @@
     load();setTimeout(load,1500);setTimeout(load,5000);
   }
 
+  /* ---------- 1b. chỗ đang đọc: ghi thêm một bản xuống bộ nhớ của app (ghi ngay, không chờ), trang mở đầu nạp lại khi mở app ---------- */
+  const KV=new Set(['dt_pos','dt_last','dt_prefs']);
+  if(DT&&typeof DT.saveKv==='function'){
+    const set=Storage.prototype.setItem,del=Storage.prototype.removeItem;
+    Storage.prototype.setItem=function(k,v){set.call(this,k,v);if(this===window.localStorage&&KV.has(k))DT.saveKv({key:k,value:String(v)}).catch(()=>{})};
+    Storage.prototype.removeItem=function(k){del.call(this,k);if(this===window.localStorage&&KV.has(k))DT.saveKv({key:k}).catch(()=>{})};
+  }
+
   /* ---------- 2. đọc tiếp khi tắt màn hình: dịch vụ chạy nền khi đang nghe ---------- */
   let fg=false;
   function playingNow(){const p=document.getElementById('icoPause');return !!(p&&!p.hidden)}
