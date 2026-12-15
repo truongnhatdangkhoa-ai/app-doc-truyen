@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Đọc và nghe truyện</title>
+<style>html,body{margin:0;height:100%;background:#0f2a3f}</style>
+</head>
+<body>
+<script>
+/* Trang mở đầu của app: chọn bản giao diện mới nhất đã tải về (nếu có), không thì dùng bản đi kèm file APK. */
+window.__DT_BUILD=__BUILD__;
+(async function(){
+  const B=window.__DT_BUILD;
+  const cmp=(a,b)=>{a=String(a).split('.').map(Number);b=String(b).split('.').map(Number);for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]||0)-(b[i]||0);if(d)return d>0?1:-1}return 0};
+  let html=null,web=B.web;
+  try{
+    const s=JSON.parse(localStorage.getItem('dt_upd')||'null');
+    if(s&&s.html&&cmp(s.web,B.web)>0&&(Number(s.native)||0)<=B.native){
+      const boot=JSON.parse(localStorage.getItem('dt_boot')||'null')||{};
+      const n=boot.web===s.web?(boot.n||0):0;
+      if(n>=2){localStorage.removeItem('dt_upd');localStorage.removeItem('dt_boot')}   /* bản tải về mở lỗi 2 lần liền: quay về bản đi kèm */
+      else{localStorage.setItem('dt_boot',JSON.stringify({web:s.web,n:n+1}));html=s.html;web=s.web}
+    }else if(s)localStorage.removeItem('dt_upd');
+  }catch(e){}
+  if(!html)html=await (await fetch('app.html')).text();
+  window.__DT_WEB=web;
+  const inj='<script>window.__DT_BUILD='+JSON.stringify(B)+';window.__DT_WEB='+JSON.stringify(web)+';<\/script><script src="native.js"><\/script>';
+  html=/<head[^>]*>/i.test(html)?html.replace(/<head[^>]*>/i,m=>m+inj):inj+html;
+  document.open();document.write(html);document.close();
+})();
+</script>
+</body>
+</html>

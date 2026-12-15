@@ -1,0 +1,11 @@
+{
+  "appId": "com.appdoctruyen.reader",
+  "appName": "Đọc truyện",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": false }
+  }
+}
