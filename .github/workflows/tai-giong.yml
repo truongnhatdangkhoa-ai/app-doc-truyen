@@ -27,7 +27,7 @@ jobs:
           get ngochuyen.onnx         https://huggingface.co/psilab/piper-tts-finetune/resolve/main/tts-model/vi/ngochuyen.onnx
           get ngochuyen.onnx.json    https://huggingface.co/psilab/piper-tts-finetune/resolve/main/tts-model/vi/ngochuyen.onnx.json
           get huyenngoc.onnx         https://huggingface.co/fox3000foxy/piper-voices-collection/resolve/main/LJKJHI--pipertts/voices_huyenngoc.onnx.onnx
-          get huyenngoc.onnx.json    https://huggingface.co/fox3000foxy/piper-voices-collection/resolve/main/LJKJHI--pipertts/voices_huyenngoc.onnx.json
+          get huyenngoc.onnx.json    https://huggingface.co/fox3000foxy/piper-voices-collection/resolve/main/LJKJHI--pipertts/voices_huyenngoc.onnx.onnx.json
           for f in voices/*.onnx.json; do jq -e '.audio.sample_rate and .phoneme_id_map' "$f" >/dev/null || { echo "json hong: $f"; rm -f "$f"; }; done
           for f in voices/*.onnx; do s=$(stat -c%s "$f"); echo "$f $s"; { [ "$s" -gt 10000000 ] && [ "$s" -lt 100000000 ]; } || { echo "onnx sai co: $f"; rm -f "$f"; }; done
           ls -la voices
