@@ -204,8 +204,8 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
   <div class="grab"></div>
   <h3>Thêm truyện của bạn <button class="ib" data-close aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
   <div class="row"><span class="lb">Mở file trên máy</span>
-    <div class="seg"><label class="chip on" for="addFile">Chọn file .txt hoặc .epub</label><input type="file" id="addFile" class="vh" accept=".txt,.epub,text/plain,application/epub+zip"></div>
-    <p class="hint" id="addFileHint">Trang tự lấy tên truyện và chia chương. Chương nhận theo những dòng bắt đầu bằng Chương, Hồi, Phần, Quyển hoặc Chapter.</p></div>
+    <div class="seg"><label class="chip on" for="addFile">Chọn file truyện</label><input type="file" id="addFile" class="vh" accept=".txt,.epub,.pdf,.mobi,.prc,.azw,.azw3,.pdb,text/plain,application/epub+zip,application/pdf,application/x-mobipocket-ebook"></div>
+    <p class="hint" id="addFileHint">Mở được file TXT, EPUB, PDF, MOBI, PRC và AZW3 không có khoá bản quyền (DRM). Trang tự lấy tên truyện và chia chương. Chương nhận theo những dòng bắt đầu bằng Chương, Hồi, Phần, Quyển hoặc Chapter.</p></div>
   <p class="hint" style="margin:0 0 6px">Hoặc dán chữ vào đây:</p>
   <div class="row"><label for="addTitle">Tên truyện</label><input type="text" id="addTitle" placeholder="Ví dụ: Truyện của tôi"></div>
   <div class="row"><label for="addText">Nội dung</label><textarea id="addText" placeholder="Dán nội dung truyện vào đây. Dòng bắt đầu bằng &quot;Chương&quot; sẽ được tách thành chương mới."></textarea>
@@ -731,16 +731,117 @@ async function readEpub(file){
   }
   return {title,chapters};
 }
+/* các đoạn chữ -> chương: ưu tiên dòng "Chương ...", nếu không có thì theo từng phần của file */
+function groupsToChapters(groups){
+  const flat=textToChapters(groups.map(g=>g.lines.join('\n')).join('\n'));
+  if(flat.filter(c=>CH_RE.test(c.t)).length>1)return flat;
+  const out=[];let n=0;
+  for(const g of groups){if(!g.lines.length)continue;n++;
+    for(let i=0;i<g.lines.length;i+=120)out.push({t:(g.t||'Phần '+n)+(g.lines.length>150?' ('+(i/120+1)+')':''),p:g.lines.slice(i,i+120)})}
+  return out.length>1?out:flat;
+}
+function fileHint(m){$('#addFileHint').textContent=m}
+async function readPdf(file){
+  if(!window.pdfjsLib)await loadScript('pdfjs/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc=new URL('pdfjs/pdf.worker.min.js',location.href).href;
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
+  let title='';try{const m=await pdf.getMetadata();title=(m.info&&m.info.Title||'').trim()}catch(e){}
+  const paras=[];let buf='',chars=0;
+  const flush=()=>{const x=buf.replace(/\s+/g,' ').trim();if(x)paras.push(x);buf=''};
+  for(let n=1;n<=pdf.numPages;n++){
+    if(n%5===1)fileHint('Đang đọc PDF: trang '+n+' / '+pdf.numPages+'…');
+    const tc=await(await pdf.getPage(n)).getTextContent();
+    const lines=[];let line='',ly=null,py=null,g=0;
+    const push=()=>{if(line)lines.push({s:line,g});py=ly;line=''};
+    for(const it of tc.items){
+      if(!('str' in it))continue;
+      const y=it.transform[5],h=Math.abs(it.transform[3])||10;
+      if(line&&ly!==null&&Math.abs(y-ly)>h*0.5)push();
+      if(!line)g=py===null?0:Math.abs(py-y)/h;
+      line+=it.str;ly=y;
+      if(it.hasEOL)push();
+    }
+    push();
+    for(const l of lines){
+      const t=l.s.replace(/\s+/g,' ').trim();if(!t)continue;chars+=t.length;
+      if(/^\d{1,4}$/.test(t))continue;           /* bỏ số trang */
+      if(CH_RE.test(t)&&t.length<120){flush();paras.push(t);continue}
+      if(buf&&(/[.!?…:"”»]$/.test(buf.trim())||l.g>1.9))flush();
+      buf+=(buf&&!buf.endsWith('-')?' ':'')+t;
+    }
+  }
+  flush();
+  if(chars<20*Math.min(pdf.numPages,5))throw new Error('PDF này là ảnh chụp, không có chữ để đọc');
+  return {title,chapters:textToChapters(paras.join('\n'))};
+}
+/* MOBI, PRC, AZW3: giải nén PalmDOC ngay trên máy */
+function palmdoc(d){
+  const out=new Uint8Array(d.length*8);let o=0,i=0;
+  while(i<d.length){
+    const c=d[i++];
+    if(c>=1&&c<=8){for(let k=0;k<c&&i<d.length;k++)out[o++]=d[i++]}
+    else if(c<0x80)out[o++]=c;
+    else if(c>=0xC0){out[o++]=32;out[o++]=c^0x80}
+    else if(i<d.length){const x=(c<<8)|d[i++],dist=(x>>3)&0x7FF,len=(x&7)+3;for(let k=0;k<len;k++){out[o]=out[o-dist];o++}}
+  }
+  return out.subarray(0,o);
+}
+async function readMobi(file){
+  const b=new Uint8Array(await file.arrayBuffer()),dv=new DataView(b.buffer);
+  if(b.length<86)throw new Error('file quá nhỏ');
+  const kind=String.fromCharCode(...b.subarray(60,68)),nrec=dv.getUint16(76);
+  const off=i=>dv.getUint32(78+i*8),rec=i=>b.subarray(off(i),i+1<nrec?off(i+1):b.length);
+  if(kind!=='BOOKMOBI'&&kind!=='TEXtREAd')throw new Error('không phải file MOBI, PRC hoặc AZW3');
+  const r0=rec(0),h=new DataView(r0.buffer,r0.byteOffset,r0.length);
+  const comp=h.getUint16(0),textLen=h.getUint32(4),ntext=h.getUint16(8),enc=h.getUint16(12);
+  if(enc)throw new Error('file có khoá bản quyền (DRM), trang không mở được');
+  if(comp===17480)throw new Error('file dùng kiểu nén HUFF/CDIC, trang chưa mở được');
+  const isMobi=r0.length>20&&String.fromCharCode(...r0.subarray(16,20))==='MOBI';
+  let codepage=1252,flags=0,title='',ver=0,fdst=0xFFFFFFFF;
+  if(isMobi){
+    const hl=h.getUint32(20);codepage=h.getUint32(28);ver=h.getUint32(36);
+    const to=h.getUint32(0x54),tl=h.getUint32(0x58);
+    if(to+tl<=r0.length)title=new TextDecoder(codepage===65001?'utf-8':'windows-1252').decode(r0.subarray(to,to+tl));
+    if(hl>=0xE4&&r0.length>=0xF4)flags=h.getUint16(0xF2);
+    if(ver>=8&&r0.length>=0xC4)fdst=h.getUint32(0xC0);
+  }
+  const trail=d=>{let n=0,f=flags>>1,size=d.length;
+    const entry=end=>{let pos=0,r=0;for(;;){const v=d[end-1];r|=(v&0x7F)<<pos;pos+=7;end--;if((v&0x80)||pos>=28||end<=0)return r}};
+    while(f){if(f&1)n+=entry(size-n);f>>=1}
+    if(flags&1)n+=(d[size-n-1]&3)+1;
+    return n};
+  const parts=[];let tot=0;
+  for(let i=1;i<=ntext&&i<nrec;i++){
+    if(i%50===1)fileHint('Đang giải nén: '+i+' / '+ntext+'…');
+    let d=rec(i);d=d.subarray(0,d.length-trail(d));
+    const u=comp===2?palmdoc(d):d;parts.push(u);tot+=u.length;
+  }
+  let all=new Uint8Array(tot),o=0;for(const u of parts){all.set(u,o);o+=u.length}
+  all=all.subarray(0,Math.min(tot,textLen));
+  if(fdst<nrec){const f=rec(fdst);if(String.fromCharCode(...f.subarray(0,4))==='FDST'){const fv=new DataView(f.buffer,f.byteOffset,f.length);all=all.subarray(fv.getUint32(12),fv.getUint32(16))}}
+  let text=codepage===65001?new TextDecoder('utf-8').decode(all):decodeText(all);
+  if(!isMobi||!/<\w+[^>]*>/.test(text))return {title,chapters:textToChapters(text)};
+  const groups=text.split(/<mbp:pagebreak[^>]*>/i).map(piece=>{
+    const doc=new DOMParser().parseFromString(piece,'text/html');const hh=doc.querySelector('h1,h2,h3');
+    let lines=htmlLines(doc);const t=hh?hh.textContent.replace(/\s+/g,' ').trim():'';
+    if(t&&lines[0]===t)lines=lines.slice(1);return {t,lines}});
+  return {title,chapters:groupsToChapters(groups)};
+}
 $('#addFile').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
-  const hint=$('#addFileHint'),name=f.name.replace(/\.(txt|epub)$/i,'').replace(/[_]+/g,' ').trim();
+  const hint=$('#addFileHint'),name=f.name.replace(/\.\w+$/,'').replace(/[_]+/g,' ').trim();
   hint.textContent='Đang đọc file '+f.name+'…';
   try{
     let title=name,chapters;
-    if(/\.epub$/i.test(f.name)||f.type==='application/epub+zip'){const r=await readEpub(f);chapters=r.chapters;if(r.title)title=r.title}
+    const ext=(f.name.match(/\.(\w+)$/)||[,''])[1].toLowerCase();
+    let r=null;
+    if(ext==='epub'||f.type==='application/epub+zip')r=await readEpub(f);
+    else if(ext==='pdf'||f.type==='application/pdf')r=await readPdf(f);
+    else if(['mobi','prc','azw','azw3','pdb'].includes(ext))r=await readMobi(f);
+    if(r){chapters=r.chapters;if(r.title)title=r.title}
     else chapters=textToChapters(decodeText(new Uint8Array(await f.arrayBuffer())));
     if(!chapters.length)throw new Error('không tìm thấy chữ trong file');
-    hint.textContent='Trang tự lấy tên truyện và chia chương.';
+    hint.textContent='Mở được file TXT, EPUB, PDF, MOBI, PRC và AZW3 không có khoá bản quyền (DRM).';
     addStory(title||'Truyện của tôi',chapters);
   }catch(err){hint.textContent='Không mở được file: '+err.message}
 });
