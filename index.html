@@ -111,6 +111,7 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
 .prow small{color:inherit;opacity:.7;font-size:12px}
 .prow input{flex:1 1 180px;width:auto}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.chip:disabled{opacity:.5}
 </style>
 </head>
 <body>
@@ -185,7 +186,7 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
     <p class="pstat" id="pStatus"></p>
     <div class="plist" id="plist"></div>
     <div class="seg"><label class="chip" for="pFiles">Thêm giọng từ file</label><input type="file" id="pFiles" class="vh" multiple></div>
-    <p class="hint">Giọng Piper (thử nghiệm): mỗi giọng gồm 2 file .onnx (khoảng 64 MB) và .onnx.json. Tải chúng từ trang của từng giọng, ví dụ <a href="https://piperhub.org/model/ngochuyen-vietnamese-vi-medium/" target="_blank" rel="noopener">Ngọc Huyền</a>, <a href="https://piperhub.org/model/huyenngoc-vietnamese-vi-medium-ljkjhi/" target="_blank" rel="noopener">Huyền Ngọc</a> hoặc <a href="https://piperhub.org/model/ngochuyennew-vietnamese-vi/" target="_blank" rel="noopener">Ngọc Huyền mới</a>. Sau đó bấm Thêm giọng từ file và chọn cả 2 file, hoặc chọn file của nhiều giọng cùng lúc. Giọng được lưu trong trình duyệt nên mỗi giọng chỉ cần thêm một lần. Lần nghe đầu, trang tải thêm bộ đọc khoảng 35 MB.</p>
+    <p class="hint">Giọng Piper (thử nghiệm): 3 giọng Ngọc Huyền mới, Ngọc Huyền và Huyền Ngọc có sẵn, bấm Tải về máy ở giọng muốn nghe (khoảng 61 MB mỗi giọng, nên dùng Wi‑Fi). Giọng được lưu trong trình duyệt nên mỗi giọng chỉ tải một lần. Lần nghe đầu, trang tải thêm bộ đọc khoảng 35 MB. Giọng Piper khác thì bấm Thêm giọng từ file và chọn cả file .onnx lẫn .onnx.json.</p>
   </div>
   <div class="row" id="voiceRow"><label for="voice">Giọng đọc</label><select id="voice"></select>
     <p class="hint" id="voiceHint"></p>
@@ -403,7 +404,7 @@ $('#testVoice').addEventListener('click',()=>{if(prefs.engine==='piper'){stop();
 
 
 /* ---- giọng Piper (chạy ngay trên trình duyệt) ---- */
-var P={cfg:null,sess:null,sessId:null,rt:null,phWasm:null,phData:null,loading:null,q:Promise.resolve(),cache:new Map(),ctx:null,src:null,pend:{},list:[],edit:null};
+var P={cfg:null,sess:null,sessId:null,rt:null,phWasm:null,phData:null,loading:null,q:Promise.resolve(),cache:new Map(),ctx:null,src:null,pend:{},list:[],edit:null,dl:null};
 const IDB={db:null,
   open(){return this.db||(this.db=new Promise((res,rej)=>{const r=indexedDB.open('doc-truyen',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
   async get(k){const d=await this.open();return new Promise((res,rej)=>{const q=d.transaction('f').objectStore('f').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
@@ -434,6 +435,35 @@ async function loadList(){
   }catch(e){P.list=[]}
   let ch2=false;for(const v of P.list){const n=nice(v.name);if(n!==v.name){v.name=n;ch2=true}}if(ch2)try{await IDB.put('voices',P.list)}catch(e){}
   if(!P.list.some(v=>v.id===prefs.pvoice))prefs.pvoice=P.list[0]?P.list[0].id:'';
+}
+const BUILTIN=[{id:'ngochuyennew',name:'Ngọc Huyền mới',size:63516050,parts:3},{id:'ngochuyen',name:'Ngọc Huyền',size:63516050,parts:3},{id:'huyenngoc',name:'Huyền Ngọc',size:63516054,parts:3}];
+/* mỗi phần giọng là một file .wasm hợp lệ, dữ liệu nằm trong phần tuỳ chọn "piper-voice" */
+function unwrap(u8){
+  let o=9;const leb=()=>{let r=0,sh=0,x;do{x=u8[o++];r+=(x&127)*2**sh;sh+=7}while(x&128);return r};
+  if(u8[0]!==0||u8[1]!==97||u8[8]!==0)throw new Error('file giọng hỏng');
+  const len=leb(),start=o,nl=leb();o+=nl;return u8.subarray(o,start+len);
+}
+async function dlVoice(id){
+  const bv=BUILTIN.find(x=>x.id===id);if(!bv||P.dl)return;
+  P.dl=id;renderPiper();
+  try{
+    const cfg=JSON.parse(new TextDecoder().decode(await fetchBuf('voices/'+id+'.onnx.json')));
+    const bufs=[];let done=0;
+    for(let i=0;i<bv.parts;i++){
+      const r=await fetch('voices/'+id+'.'+i+'.wasm');if(!r.ok)throw new Error('không tải được phần '+(i+1)+' ('+r.status+')');
+      const chunks=[];let n=0;
+      if(r.body&&r.body.getReader){const rd=r.body.getReader();for(;;){const {done:end,value}=await rd.read();if(end)break;chunks.push(value);n+=value.length;setPS('Đang tải giọng '+bv.name+': '+MB(done+n)+' / '+MB(bv.size))}}
+      else{const x=new Uint8Array(await r.arrayBuffer());chunks.push(x);n=x.length}
+      const all=new Uint8Array(n);let q=0;for(const c of chunks){all.set(c,q);q+=c.length}
+      const part=unwrap(all);bufs.push(part);done+=part.length;
+    }
+    if(done!==bv.size)throw new Error('file tải về không đủ ('+MB(done)+')');
+    setPS('Đang lưu giọng '+bv.name+' vào máy…');
+    const blob=new Blob(bufs);
+    await IDB.put('m:'+id,blob);await IDB.put('c:'+id,JSON.stringify(cfg));
+    P.list=P.list.filter(v=>v.id!==id);P.list.push({id,name:bv.name,size:blob.size,b:1});await IDB.put('voices',P.list);
+    prefs.engine='piper';prefs.pvoice=id;savePrefs();P.dl=null;renderPiper();toast('Đã tải giọng '+bv.name+'. Bấm Nghe thử giọng.');
+  }catch(e){P.dl=null;renderPiper();setPS('Không tải được giọng '+bv.name+': '+e.message)}
 }
 function curVoice(){return P?P.list.find(v=>v.id===prefs.pvoice):null}
 function dropSession(){if(P.sess&&P.sess.release)P.sess.release().catch(()=>{});P.sess=null;P.sessId=null;P.cfg=null;P.loading=null;P.cache.clear()}
@@ -492,7 +522,7 @@ function getBuf(key,text){
   if(P.cache.size>8)P.cache.delete(P.cache.keys().next().value);
   return p;
 }
-function piperErr(e){return e.message==='nofile'?'Chưa có giọng Piper nào. Mở Tuỳ chỉnh để thêm giọng từ file.':'Không chạy được giọng Piper: '+e.message}
+function piperErr(e){return e.message==='nofile'?'Chưa có giọng Piper nào trên máy. Mở Tuỳ chỉnh và bấm Tải về máy ở một giọng.':'Không chạy được giọng Piper: '+e.message}
 async function piperSpeak(){
   const t=++token;stopAudio();if(synth&&(synth.speaking||synth.pending))synth.cancel();
   mark();scrollToSent(true);
@@ -523,14 +553,17 @@ function renderPiper(){
   $('#piperBox').hidden=prefs.engine!=='piper';$('#voiceRow').hidden=prefs.engine==='piper';
   $('#plist').innerHTML=P.list.map(v=>P.edit===v.id?
     `<div class="prow"><input type="text" id="pName" value="${esc(v.name)}" aria-label="Tên giọng"><button class="chip on" data-psave="${esc(v.id)}">Lưu</button></div>`:
-    `<div class="prow"><button class="chip pick${v.id===prefs.pvoice?' on':''}" data-pv="${esc(v.id)}">${esc(v.name)} <small>${MB(v.size)}</small></button><button class="chip" data-pren="${esc(v.id)}">Đổi tên</button><button class="chip" data-pdel="${esc(v.id)}">Xoá</button></div>`).join('');
+    `<div class="prow"><button class="chip pick${v.id===prefs.pvoice?' on':''}" data-pv="${esc(v.id)}">${esc(v.name)} <small>${MB(v.size)}</small></button><button class="chip" data-pren="${esc(v.id)}">Đổi tên</button><button class="chip" data-pdel="${esc(v.id)}">Xoá</button></div>`).join('')+
+    BUILTIN.filter(b=>!P.list.some(v=>v.id===b.id)).map(b=>`<div class="prow"><button class="chip pick" data-pdl="${b.id}"${P.dl?' disabled':''}>${esc(b.name)} <small>${MB(b.size)}</small></button><button class="chip on" data-pdl="${b.id}"${P.dl?' disabled':''}>${P.dl===b.id?'Đang tải…':'Tải về máy'}</button></div>`).join('');
+  if(P.dl)return renderVbox(voices.filter(isVi).length);
   const v=curVoice();
-  setPS(!window.indexedDB?'Trình duyệt này không lưu được file giọng.':P.list.length?'Đang dùng giọng '+v.name+'. Máy đã lưu '+P.list.length+' giọng.':'Chưa có giọng Piper nào trên máy.');
+  setPS(!window.indexedDB?'Trình duyệt này không lưu được file giọng.':P.list.length?'Đang dùng giọng '+v.name+'. Máy đã lưu '+P.list.length+' giọng.':'Chưa có giọng Piper nào trên máy. Bấm Tải về máy ở giọng bạn muốn nghe.');
   renderVbox(voices.filter(isVi).length);
 }
 $('#engines').addEventListener('click',e=>{const b=e.target.closest('[data-en]');if(!b)return;stop();prefs.engine=b.dataset.en;savePrefs();renderPiper()});
 $('#plist').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.pdl){dlVoice(b.dataset.pdl);return}
   if(b.dataset.pv){stop();prefs.pvoice=b.dataset.pv;savePrefs();renderPiper();return}
   if(b.dataset.pren){P.edit=b.dataset.pren;renderPiper();const i=$('#pName');if(i){i.focus();i.select()}return}
   if(b.dataset.psave){const v=P.list.find(x=>x.id===b.dataset.psave),n=$('#pName').value.trim();if(v&&n)v.name=n.slice(0,40);P.edit=null;try{await IDB.put('voices',P.list)}catch(err){}renderPiper();return}
