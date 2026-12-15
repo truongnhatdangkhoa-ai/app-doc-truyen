@@ -28,6 +28,14 @@ jobs:
           ls -la
           f=$(ls | head -1)
           file "$f"
+          if [ "$(file -b --mime-type "$f")" = text/html ] && grep -q 'Virus scan warning' "$f"; then
+            # file lớn: Drive hỏi xác nhận tải dù chưa quét virus, dùng đúng các giá trị của nút "Download anyway" cho cùng file
+            id=$(sed -n 's/.*name="id" value="\([^"]*\)".*/\1/p' "$f"); cf=$(sed -n 's/.*name="confirm" value="\([^"]*\)".*/\1/p' "$f"); uu=$(sed -n 's/.*name="uuid" value="\([^"]*\)".*/\1/p' "$f")
+            case "$URL" in *"id=$id"*) ;; *) echo "id khác link ban đầu"; exit 1;; esac
+            rm -f "$f"
+            curl -fsSL -J -O --retry 3 "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=$cf&uuid=$uu"
+            ls -la; f=$(ls | head -1); file "$f"
+          fi
           case "$(file -b --mime-type "$f")" in text/html) echo "Link trả về trang web, không phải file (có thể file chưa mở quyền xem)"; head -c 400 "$f"; exit 1;; esac
           mv "$f" ..; cd .. && rmdir tmp
       - name: Đưa vào kho
