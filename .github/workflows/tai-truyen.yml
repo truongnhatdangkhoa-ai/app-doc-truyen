@@ -1,0 +1,40 @@
+name: Tải truyện từ link vào thư mục stories
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Link tải file truyện
+        required: true
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tai-truyen.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  tai-truyen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tải file
+        env:
+          URL: ${{ github.event.inputs.url || 'https://drive.usercontent.google.com/download?id=11kLTGenFgyYQrV7EyCum4Yz9WJARLbUD&authuser=0' }}
+        run: |
+          set -euo pipefail
+          mkdir -p stories/tmp && cd stories/tmp
+          curl -fsSL -J -O --retry 3 -D ../headers.txt "$URL"
+          ls -la
+          f=$(ls | head -1)
+          file "$f"
+          case "$(file -b --mime-type "$f")" in text/html) echo "Link trả về trang web, không phải file (có thể file chưa mở quyền xem)"; head -c 400 "$f"; exit 1;; esac
+          mv "$f" ..; cd .. && rmdir tmp
+      - name: Đưa vào kho
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stories
+          git diff --cached --quiet && exit 0
+          git commit -m "Thêm file truyện vào stories"
+          git push
