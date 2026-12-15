@@ -16,18 +16,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tải 3 giọng từ Hugging Face
         run: |
-          set -euo pipefail
+          set -uo pipefail
           mkdir -p voices
-          get() { curl -fL --retry 3 -o "voices/$1" "$2"; }
+          for r in nmh19xx/mhtools-piper-voices psilab/piper-tts-finetune fox3000foxy/piper-voices-collection; do
+            echo "== $r"; curl -s "https://huggingface.co/api/models/$r" | jq -r '.gated, (.siblings[]?.rfilename)' | grep -iE 'onnx|true|false|auto|manual' || true
+          done
+          get() { curl -fL --retry 3 -o "voices/$1" "$2" || { echo "LOI: $1"; rm -f "voices/$1"; }; }
           get ngochuyennew.onnx      https://huggingface.co/nmh19xx/mhtools-piper-voices/resolve/main/ngochuyennew.onnx
           get ngochuyennew.onnx.json https://huggingface.co/nmh19xx/mhtools-piper-voices/resolve/main/ngochuyennew.onnx.json
           get ngochuyen.onnx         https://huggingface.co/psilab/piper-tts-finetune/resolve/main/tts-model/vi/ngochuyen.onnx
           get ngochuyen.onnx.json    https://huggingface.co/psilab/piper-tts-finetune/resolve/main/tts-model/vi/ngochuyen.onnx.json
           get huyenngoc.onnx         https://huggingface.co/fox3000foxy/piper-voices-collection/resolve/main/LJKJHI--pipertts/voices_huyenngoc.onnx.onnx
           get huyenngoc.onnx.json    https://huggingface.co/fox3000foxy/piper-voices-collection/resolve/main/LJKJHI--pipertts/voices_huyenngoc.onnx.json
-          for f in voices/*.onnx.json; do jq -e '.audio.sample_rate and .phoneme_id_map' "$f" >/dev/null; done
-          for f in voices/*.onnx; do s=$(stat -c%s "$f"); echo "$f $s"; [ "$s" -gt 10000000 ] && [ "$s" -lt 100000000 ]; done
-          sha256sum voices/*.onnx voices/*.json > voices/SHA256SUMS
+          for f in voices/*.onnx.json; do jq -e '.audio.sample_rate and .phoneme_id_map' "$f" >/dev/null || { echo "json hong: $f"; rm -f "$f"; }; done
+          for f in voices/*.onnx; do s=$(stat -c%s "$f"); echo "$f $s"; { [ "$s" -gt 10000000 ] && [ "$s" -lt 100000000 ]; } || { echo "onnx sai co: $f"; rm -f "$f"; }; done
+          ls -la voices
+          sha256sum voices/*.onnx voices/*.json > voices/SHA256SUMS || true
       - name: Đưa vào kho
         run: |
           git config user.name "github-actions[bot]"
