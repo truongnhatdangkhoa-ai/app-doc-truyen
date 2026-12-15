@@ -200,9 +200,13 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
   <div class="chlist" id="chlist"></div>
 </div></div>
 
-<div class="sheet" id="addSheet" hidden role="dialog" aria-label="Dán truyện"><div>
+<div class="sheet" id="addSheet" hidden role="dialog" aria-label="Thêm truyện"><div>
   <div class="grab"></div>
-  <h3>Dán truyện của bạn <button class="ib" data-close aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+  <h3>Thêm truyện của bạn <button class="ib" data-close aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+  <div class="row"><span class="lb">Mở file trên máy</span>
+    <div class="seg"><label class="chip on" for="addFile">Chọn file .txt hoặc .epub</label><input type="file" id="addFile" class="vh" accept=".txt,.epub,text/plain,application/epub+zip"></div>
+    <p class="hint" id="addFileHint">Trang tự lấy tên truyện và chia chương. Chương nhận theo những dòng bắt đầu bằng Chương, Hồi, Phần, Quyển hoặc Chapter.</p></div>
+  <p class="hint" style="margin:0 0 6px">Hoặc dán chữ vào đây:</p>
   <div class="row"><label for="addTitle">Tên truyện</label><input type="text" id="addTitle" placeholder="Ví dụ: Truyện của tôi"></div>
   <div class="row"><label for="addText">Nội dung</label><textarea id="addText" placeholder="Dán nội dung truyện vào đây. Dòng bắt đầu bằng &quot;Chương&quot; sẽ được tách thành chương mới."></textarea>
     <p class="hint">Truyện chỉ lưu trên trình duyệt của máy này.</p></div>
@@ -270,7 +274,7 @@ function renderLib(){
       <div class="brow"><button class="chip on" data-open="${esc(s.id)}">${pos[s.id]?'Đọc tiếp':'Bắt đầu đọc'}</button>
       ${pos[s.id]?`<button class="chip" data-restart="${esc(s.id)}">Đọc lại từ đầu</button>`:''}
       ${own?`<button class="chip" data-del="${esc(s.id)}">Xoá</button>`:''}</div></div></div>`}).join('')+
-  `<button class="add" id="addBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Dán truyện của bạn</button>`;
+  `<button class="add" id="addBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Thêm truyện của bạn</button>`;
   const ls=last&&find(last);
   $('#resume').hidden=!ls;
   $('#resumeInfo').textContent=ls?ls.title+' · chương '+((pos[ls.id]?.c||0)+1):'';
@@ -282,7 +286,7 @@ $('#books').addEventListener('click',e=>{
   if(b.dataset.restart)return openStory(b.dataset.restart,0,0);
   if(b.dataset.del){
     if(delArm!==b.dataset.del){delArm=b.dataset.del;b.textContent='Bấm lần nữa để xoá';return}
-    custom=custom.filter(s=>s.id!==b.dataset.del);LS.set('dt_custom',custom);delete pos[b.dataset.del];LS.set('dt_pos',pos);
+    custom=custom.filter(s=>s.id!==b.dataset.del);saveCustom();delete pos[b.dataset.del];LS.set('dt_pos',pos);
     if(last===b.dataset.del){last=null;LS.set('dt_last',null)}delArm=null;renderLib();toast('Đã xoá truyện');
   }
 });
@@ -645,25 +649,104 @@ $('#openCh').addEventListener('click',()=>{
 });
 $('#chlist').addEventListener('click',e=>{const b=e.target.closest('[data-ch]');if(!b)return;closeSheet();gotoChapter(Number(b.dataset.ch))});
 
-/* ---- dán truyện ---- */
-$('#addSave').addEventListener('click',()=>{
-  const raw=$('#addText').value.replace(/\r/g,'').trim();
-  if(raw.length<10){toast('Hãy dán nội dung truyện trước');return}
-  const title=$('#addTitle').value.trim()||'Truyện của tôi';
+/* ---- thêm truyện: dán chữ hoặc mở file ---- */
+async function saveCustom(){
+  try{await IDB.put('stories',custom);try{localStorage.removeItem('dt_custom')}catch(e){}}
+  catch(e){LS.set('dt_custom',custom)}
+}
+async function loadCustom(){
+  try{const v=await IDB.get('stories');if(Array.isArray(v)){custom=v;renderLib()}else if(custom.length)await saveCustom()}catch(e){}
+}
+const CH_RE=/^(chương|chuong|hồi|phần|quyển|chapter)\s+[\p{N}IVXLCDM]+/iu;
+function textToChapters(raw){
   const chapters=[];let curC=null;
-  for(const line of raw.split(/\n+/).map(x=>x.trim()).filter(Boolean)){
-    if(/^(chương|chuong|hồi|phần)\s+[\p{N}IVXLC]+/iu.test(line)&&line.length<120){curC={t:line,p:[]};chapters.push(curC)}
-    else{if(!curC){curC={t:'Chương 1',p:[]};chapters.push(curC)}curC.p.push(line)}
+  for(const line of raw.replace(/\r/g,'').split(/\n+/).map(x=>x.trim()).filter(Boolean)){
+    if(CH_RE.test(line)&&line.length<120){curC={t:line,p:[]};chapters.push(curC)}
+    else{if(!curC){curC={t:'Mở đầu',p:[]};chapters.push(curC)}curC.p.push(line)}
   }
-  const ok=chapters.filter(c=>c.p.length);
+  const out=[],solo=chapters.length===1&&chapters[0].t==='Mở đầu';
+  for(const c of chapters.filter(c=>c.p.length)){
+    if(c.p.length<=150){out.push(c);continue}
+    for(let i=0;i<c.p.length;i+=120)out.push({t:solo?'Phần '+(i/120+1):c.t+' (phần '+(i/120+1)+')',p:c.p.slice(i,i+120)});
+  }
+  if(out.length===1&&out[0].t==='Mở đầu')out[0].t='Chương 1';
+  return out;
+}
+function addStory(title,chapters){
+  const s={id:'u'+Date.now(),title:title.slice(0,120),by:'Truyện của bạn',color:COLORS[custom.length%COLORS.length],chapters};
+  custom.push(s);saveCustom();
+  closeSheet();renderLib();toast('Đã lưu "'+s.title+'" · '+chapters.length+' chương');
+}
+$('#addSave').addEventListener('click',()=>{
+  const raw=$('#addText').value.trim();
+  if(raw.length<10){toast('Hãy dán nội dung truyện trước');return}
+  const ok=textToChapters(raw);
   if(!ok.length){toast('Không tìm thấy nội dung để đọc');return}
-  const s={id:'u'+Date.now(),title,by:'Truyện của bạn',color:COLORS[custom.length%COLORS.length],chapters:ok};
-  custom.push(s);LS.set('dt_custom',custom);
-  $('#addText').value='';$('#addTitle').value='';closeSheet();renderLib();toast('Đã lưu "'+title+'" · '+ok.length+' chương');
+  addStory($('#addTitle').value.trim()||'Truyện của tôi',ok);
+  $('#addText').value='';$('#addTitle').value='';
+});
+function decodeText(u8){
+  if(u8[0]===0xFF&&u8[1]===0xFE)return new TextDecoder('utf-16le').decode(u8);
+  if(u8[0]===0xFE&&u8[1]===0xFF)return new TextDecoder('utf-16be').decode(u8);
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(u8)}catch(e){}
+  try{return new TextDecoder('windows-1258').decode(u8)}catch(e){return new TextDecoder('utf-8').decode(u8)}
+}
+function htmlLines(doc){
+  const body=doc.body||doc.documentElement;if(!body)return [];
+  body.querySelectorAll('script,style,nav,aside').forEach(x=>x.remove());
+  const lines=[];
+  const B='p,div,h1,h2,h3,h4,h5,h6,li,blockquote,pre,td,section,article';
+  const blocks=body.querySelectorAll(B);
+  if(blocks.length){for(const el of blocks){if(el.querySelector(B))continue;for(const t of el.textContent.split(/\n+/)){const x=t.replace(/\s+/g,' ').trim();if(x)lines.push(x)}}}
+  else for(const t of (body.innerText||body.textContent).split(/\n+/)){const x=t.replace(/\s+/g,' ').trim();if(x)lines.push(x)}
+  return lines;
+}
+async function readEpub(file){
+  if(!window.JSZip)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  const zip=await JSZip.loadAsync(file);
+  const xml=t=>new DOMParser().parseFromString(t,'application/xml');
+  const cont=zip.file('META-INF/container.xml');if(!cont)throw new Error('file .epub thiếu phần mục lục');
+  const opfPath=xml(await cont.async('string')).querySelector('rootfile').getAttribute('full-path');
+  const base=opfPath.includes('/')?opfPath.slice(0,opfPath.lastIndexOf('/')+1):'';
+  const opf=xml(await zip.file(opfPath).async('string'));
+  const tEl=opf.getElementsByTagName('dc:title')[0]||opf.querySelector('title');
+  const title=tEl?tEl.textContent.trim():'';
+  const man={};for(const it of opf.querySelectorAll('manifest > item'))man[it.getAttribute('id')]=it.getAttribute('href');
+  const chapters=[];let n=0;
+  for(const ref of opf.querySelectorAll('spine > itemref')){
+    const href=man[ref.getAttribute('idref')];if(!href)continue;
+    const path=decodeURIComponent(new URL(href,'https://x/'+base).pathname.slice(1));
+    const f=zip.file(path);if(!f)continue;
+    const doc=new DOMParser().parseFromString(await f.async('string'),'text/html');
+    const h=doc.querySelector('h1,h2,h3');
+    let lines=htmlLines(doc);if(!lines.length)continue;
+    let t=h?h.textContent.replace(/\s+/g,' ').trim():'';
+    if(t&&lines[0]===t)lines=lines.slice(1);
+    if(!lines.length)continue;
+    n++;
+    const parts=textToChapters(lines.join('\n'));
+    const nh=parts.filter(c=>CH_RE.test(c.t)).length;
+    if(nh>1||(nh===1&&!t))chapters.push(...parts);
+    else for(let i=0;i<lines.length;i+=120)chapters.push({t:(t||'Phần '+n)+(lines.length>150?' ('+(i/120+1)+')':''),p:lines.slice(i,i+120)});
+  }
+  return {title,chapters};
+}
+$('#addFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const hint=$('#addFileHint'),name=f.name.replace(/\.(txt|epub)$/i,'').replace(/[_]+/g,' ').trim();
+  hint.textContent='Đang đọc file '+f.name+'…';
+  try{
+    let title=name,chapters;
+    if(/\.epub$/i.test(f.name)||f.type==='application/epub+zip'){const r=await readEpub(f);chapters=r.chapters;if(r.title)title=r.title}
+    else chapters=textToChapters(decodeText(new Uint8Array(await f.arrayBuffer())));
+    if(!chapters.length)throw new Error('không tìm thấy chữ trong file');
+    hint.textContent='Trang tự lấy tên truyện và chia chương.';
+    addStory(title||'Truyện của tôi',chapters);
+  }catch(err){hint.textContent='Không mở được file: '+err.message}
 });
 
 document.addEventListener('visibilitychange',()=>{if(document.hidden)savePos()});
-setRate(prefs.rate);applyLook();setTimer(0);renderLib();renderPiper();loadList().then(renderPiper);
+setRate(prefs.rate);applyLook();setTimer(0);renderLib();renderPiper();loadList().then(renderPiper);loadCustom();
 }
 </script>
 </body>
