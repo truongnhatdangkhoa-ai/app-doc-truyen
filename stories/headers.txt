@@ -1,0 +1,23 @@
+HTTP/2 200 
+content-type: text/html; charset=utf-8
+x-guploader-uploadid: AEM5jnGqsxygAmI0sONN52kgEoKwyYOEdyGiVEtxoh9IDG1LvT5Ro9LWWiqev9H8070u5_Q
+vary: Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site
+content-security-policy: sandbox allow-scripts allow-forms allow-downloads
+content-security-policy: script-src 'nonce-OFsSlI0bhgF-NQrS13MgDg' 'unsafe-inline';object-src 'none';base-uri 'self';report-uri /_/DriveUntrustedContentHttp/cspreport;worker-src 'self'
+content-security-policy: require-trusted-types-for 'script';report-uri /_/DriveUntrustedContentHttp/cspreport
+cache-control: no-cache, no-store, max-age=0, must-revalidate
+pragma: no-cache
+expires: Mon, 01 Jan 1990 00:00:00 GMT
+date: Tue, 15 Dec 2026 14:37:58 GMT
+p3p: CP="This is not a P3P policy! See g.co/p3phelp for more info."
+cross-origin-opener-policy: same-origin
+accept-ch: Sec-CH-UA-Arch, Sec-CH-UA-Bitness, Sec-CH-UA-Full-Version, Sec-CH-UA-Full-Version-List, Sec-CH-UA-Model, Sec-CH-UA-WoW64, Sec-CH-UA-Form-Factors, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version
+cross-origin-resource-policy: same-site
+permissions-policy: ch-ua-arch=*, ch-ua-bitness=*, ch-ua-full-version=*, ch-ua-full-version-list=*, ch-ua-model=*, ch-ua-wow64=*, ch-ua-form-factors=*, ch-ua-platform=*, ch-ua-platform-version=*
+reporting-endpoints: default="/_/DriveUntrustedContentHttp/web-reports?context=eJzj4tDikmJw0ZBiEOLhOLaw9SabwI2u7lmMSqpJ-YXxKUWZZakZJSUFiQWZxalFZalF8UYGRmaGRgbGegZG8QUGAE1tE4E"
+document-policy: include-js-call-stacks-in-crash-reports
+content-length: 2519
+server: UploadServer
+set-cookie: NID=CuYBCAESmAEBM9Agl2yn32LHY1M8Z10OjNv0fryF8MBnHQGOjQe5vNW9u63YLz2OWlYyiBzXy9VNJSpMOArTroj7PXz-HW_jA7azuPHJVgwn4vnwo6Qw_EXU4oDCxdl_AFVnNPfRbQWJ1exOmgPxTzE5suH8IptO2oAm_xcyvm6YqHEA8r7nIpLaovoQtxSjWe5_Lf_4hOvi4xo0GrFkuigBMkUBcEpCz8NbEjR0GjTamTekVoPYGykv1YTpjqv1oCDapB_u3cqYTfwhB6RBehdicc-8eY8DRsXXdneFkfcZC_ubvQaxWwo; expires=Wed, 16-Jun-2027 14:37:29 GMT; path=/; domain=.google.com; HttpOnly
+alt-svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+
