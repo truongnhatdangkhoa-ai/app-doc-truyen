@@ -134,7 +134,7 @@ jobs:
         run: |
           gh release create "v${WEB_VERSION}" release/app-doc-truyen.apk release/app.html release/update.json \
             --title "Đọc truyện ${WEB_VERSION}" \
-            --notes "Bản ${WEB_VERSION} (mã app $(cat native/NATIVE_VERSION)). Cài file app-doc-truyen.apk lên điện thoại Android. Từ bản 1.0.7 app ký bằng khoá mới: nếu máy đang có app cài từ bản cũ hơn thì gỡ app đó trước khi cài file này."
+            --notes "Bản ${WEB_VERSION} (mã app $(cat native/NATIVE_VERSION)). Cài file app-doc-truyen.apk lên điện thoại Android. Từ bản này app ký bằng khoá mới: nếu máy đang có app cài từ bản cũ hơn thì gỡ app đó trước khi cài file này."
 
       - name: Cập nhật nhánh ban-moi (nơi app hỏi bản mới)
         if: github.ref == 'refs/heads/main'
