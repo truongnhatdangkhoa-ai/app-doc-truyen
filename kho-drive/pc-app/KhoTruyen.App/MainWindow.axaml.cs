@@ -54,7 +54,8 @@ public partial class MainWindow : Window
     void UpdateButtons()
     {
         var ok = _client != null && !_busy;
-        AddStoryBtn.IsEnabled = AddVoiceBtn.IsEnabled = RefreshBtn.IsEnabled = DeleteBtn.IsEnabled = NewKeyBtn.IsEnabled = ok;
+        AddStoryBtn.IsEnabled = AddVoiceBtn.IsEnabled = RefreshBtn.IsEnabled = DeleteBtn.IsEnabled = ok;
+        NewKeyBtn.IsEnabled = ok && UnlockBox.IsChecked == true;
         CopyBtn.IsEnabled = !string.IsNullOrEmpty(CodeBox.Text);
         ConnectBtn.IsEnabled = !_busy;
     }
@@ -196,13 +197,23 @@ public partial class MainWindow : Window
 
     async void OnNewKey(object? s, RoutedEventArgs e)
     {
+        if (UnlockBox.IsChecked != true) return;
         if (_armed != "key") { _armed = "key"; NewKeyBtn.Content = "Bấm lần nữa để đổi"; return; }
         await Run("Đổi mã", async () =>
         {
             var k = await _client!.NewReadKeyAsync();
             CodeBox.Text = ConnectCode.Make(_client.Url, k);
-            Status("Đã đổi mã điện thoại. Dán mã mới vào điện thoại.");
+            Status("Đã đổi mã điện thoại. Chép mã mới ở tab Kho truyện rồi dán vào điện thoại.");
         });
+        UnlockBox.IsChecked = false;
+    }
+
+    void OnUnlockChanged(object? s, RoutedEventArgs e) { if (UnlockBox.IsChecked != true) Disarm(); UpdateButtons(); }
+
+    void OnTabChanged(object? s, SelectionChangedEventArgs e)
+    {
+        if (e.Source != Tabs) return; // bỏ qua sự kiện chọn của danh sách bên trong
+        UnlockBox.IsChecked = false;
     }
 
     async void OnCopy(object? s, RoutedEventArgs e)

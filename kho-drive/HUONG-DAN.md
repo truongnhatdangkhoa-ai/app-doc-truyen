@@ -46,7 +46,7 @@ PDF và MOBI vẫn mở trực tiếp trên điện thoại như trước. Kho t
 
 ## Khi lỡ để lộ mã
 
-- Lộ **mã kết nối hay mã đọc**: trong app máy tính bấm **Đổi mã điện thoại** (bấm 2 lần để chắc chắn), rồi dán mã mới vào điện thoại. Mã cũ hết dùng được ngay.
+- Lộ **mã kết nối hay mã đọc**: trong app máy tính mở tab **Cài đặt**, tích **Mở khoá nút đổi mã**, rồi bấm **Đổi mã điện thoại** 2 lần. Chép mã mới ở tab Kho truyện và dán vào điện thoại. Mã cũ hết dùng được ngay. Nút tự khoá lại sau khi đổi hoặc khi bạn rời tab Cài đặt, nên khó bấm nhầm.
 - Lộ **mã quản lý**: trong trình soạn thảo script, chạy hàm **doiMaQuanLy**, xem mã mới trong nhật ký, rồi nhập lại vào app máy tính.
 
 ## Ghi chú

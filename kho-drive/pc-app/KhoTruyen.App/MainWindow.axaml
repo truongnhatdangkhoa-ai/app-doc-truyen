@@ -7,7 +7,10 @@
         Icon="/Assets/icon.ico"
         Width="1000" Height="680" MinWidth="760" MinHeight="520"
         Background="#F3F5F9">
-  <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+  <Grid RowDefinitions="*,Auto" Margin="16">
+  <TabControl x:Name="Tabs" Grid.Row="0" Padding="0,8,0,0" SelectionChanged="OnTabChanged">
+  <TabItem Header="Kho truyện">
+  <Grid RowDefinitions="Auto,*">
 
     <!-- kết nối -->
     <Border Classes="the" Grid.Row="0" Margin="0,0,0,12">
@@ -62,13 +65,10 @@
           <Border Classes="the">
             <StackPanel Spacing="8">
               <TextBlock Classes="tieude" Text="Mã cho điện thoại" />
-              <TextBlock Classes="nho" Text="Trong app trên điện thoại: Thêm truyện > Kho trên Drive, dán mã này một lần. Điện thoại chỉ xem và tải được, không sửa được kho." />
+              <TextBlock Classes="nho" Text="Trong app trên điện thoại: Thêm truyện > Mở kho trên Drive, dán mã này một lần. Điện thoại chỉ xem và tải được, không sửa được kho." />
               <TextBox x:Name="CodeBox" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas,Menlo,monospace" FontSize="12" MinHeight="60" />
-              <WrapPanel>
-                <Button x:Name="CopyBtn" Content="Chép mã" Margin="0,0,8,0" Click="OnCopy" />
-                <Button x:Name="NewKeyBtn" Content="Đổi mã điện thoại" Click="OnNewKey" />
-              </WrapPanel>
-              <TextBlock Classes="nho" Text="Lỡ để lộ mã thì bấm Đổi mã điện thoại, rồi dán mã mới vào điện thoại. Mã cũ hết dùng được ngay." />
+              <Button x:Name="CopyBtn" Content="Chép mã" Click="OnCopy" />
+              <TextBlock Classes="nho" Text="Lỡ để lộ mã thì vào tab Cài đặt để đổi mã." />
             </StackPanel>
           </Border>
 
@@ -93,8 +93,28 @@
       </ScrollViewer>
     </Grid>
 
+  </Grid>
+  </TabItem>
+
+  <TabItem Header="Cài đặt">
+    <ScrollViewer>
+      <StackPanel Spacing="12" MaxWidth="640" HorizontalAlignment="Left">
+        <Border Classes="the">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="tieude" Text="Đổi mã điện thoại" />
+            <TextBlock Classes="nho" TextWrapping="Wrap" Text="Chỉ đổi khi lỡ để lộ mã. Sau khi đổi, điện thoại đang dùng mã cũ không xem và tải được nữa, phải dán mã mới ở tab Kho truyện." />
+            <CheckBox x:Name="UnlockBox" Content="Mở khoá nút đổi mã" IsCheckedChanged="OnUnlockChanged" />
+            <Button x:Name="NewKeyBtn" Content="Đổi mã điện thoại" Click="OnNewKey" />
+            <TextBlock Classes="nho" TextWrapping="Wrap" Text="Nút cần bấm 2 lần mới đổi. Nút tự khoá lại sau khi đổi xong hoặc khi bạn rời tab này." />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </TabItem>
+  </TabControl>
+
     <!-- trạng thái -->
-    <Grid Grid.Row="2" ColumnDefinitions="*,220" Margin="0,12,0,0">
+    <Grid Grid.Row="1" ColumnDefinitions="*,220" Margin="0,12,0,0">
       <TextBlock x:Name="StatusText" TextWrapping="Wrap" VerticalAlignment="Center" Text="Chưa kết nối." />
       <ProgressBar x:Name="Progress" Grid.Column="1" Minimum="0" Maximum="100" IsVisible="False" Height="8" VerticalAlignment="Center" />
     </Grid>
