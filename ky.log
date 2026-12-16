@@ -1,0 +1,4 @@
+secret KEYSTORE_BASE64: không
+secret KHOA_KY: có, thiếu 12 ký tự
+nhánh: refs/heads/main, có app.p12: không
+Mật khẩu KHOA_KY cần ít nhất 12 ký tự
