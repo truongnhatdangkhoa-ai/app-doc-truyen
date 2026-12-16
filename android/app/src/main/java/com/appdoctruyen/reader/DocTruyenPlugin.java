@@ -83,6 +83,110 @@ public class DocTruyenPlugin extends Plugin {
         if (instance != null) instance.notifyListeners("stopPressed", new JSObject());
     }
 
+    /** Nút trên màn hình khoá, thông báo, tai nghe: báo cho trang. */
+    static void emitMedia(String a, long v) {
+        if (instance == null || a == null) return;
+        JSObject o = new JSObject();
+        o.put("a", a);
+        o.put("v", v);
+        instance.notifyListeners("media", o);
+    }
+
+    /** Trang báo câu đang đọc để màn hình khoá hiện đúng. */
+    @PluginMethod
+    public void media(PluginCall call) {
+        final String t = call.getString("title"), c = call.getString("chapter");
+        final boolean p = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        final long at = call.getLong("pos", 0L), total = call.getLong("dur", 0L);
+        handler.post(() -> { if (ReadingService.inst != null) ReadingService.inst.setState(t, c, p, at, total); });
+        call.resolve();
+    }
+
+    /* ---------- sao lưu: ghi file vào thư mục Tải xuống (Download), còn lại sau khi gỡ app ---------- */
+    private final ExecutorService ioExec = Executors.newSingleThreadExecutor();
+    private java.io.OutputStream saveOut;
+    private android.net.Uri saveUri;
+    private String saveName;
+
+    @PluginMethod
+    public void saveOpen(PluginCall call) {
+        final String name = call.getString("name", "doc-truyen-sao-luu.dtbak").replaceAll("[\\\\/:*?\"<>|]", "_");
+        final String mime = call.getString("mime", "application/octet-stream");
+        if (Build.VERSION.SDK_INT < 29 && ContextCompat.checkSelfPermission(getContext(), Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(getActivity(), new String[] { Manifest.permission.WRITE_EXTERNAL_STORAGE }, 4712);
+            call.reject("cần cho phép app lưu file, bấm Cho phép rồi bấm Sao lưu lại");
+            return;
+        }
+        ioExec.execute(() -> {
+            try {
+                closeSave();
+                saveName = name;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                    v.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime);
+                    v.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                    saveUri = getContext().getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (saveUri == null) throw new Exception("không tạo được file");
+                    saveOut = getContext().getContentResolver().openOutputStream(saveUri);
+                } else {
+                    File d = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                    d.mkdirs();
+                    saveOut = new FileOutputStream(new File(d, name));
+                }
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("không tạo được file: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void saveChunk(PluginCall call) {
+        final String data = call.getString("data");
+        ioExec.execute(() -> {
+            try {
+                if (saveOut == null || data == null) throw new Exception("chưa mở file");
+                saveOut.write(java.util.Base64.getDecoder().decode(data));
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("không ghi được file: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void saveClose(PluginCall call) {
+        ioExec.execute(() -> {
+            try {
+                if (saveOut == null) throw new Exception("chưa mở file");
+                saveOut.flush();
+                saveOut.close();
+                saveOut = null;
+                if (saveUri != null && Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                    getContext().getContentResolver().update(saveUri, v, null, null);
+                }
+                saveUri = null;
+                JSObject r = new JSObject();
+                r.put("path", "Download/" + saveName);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject("không lưu được file: " + e.getMessage());
+            }
+        });
+    }
+
+    private void closeSave() {
+        try { if (saveOut != null) saveOut.close(); } catch (Exception ignored) {}
+        saveOut = null;
+        if (saveUri != null) {
+            try { getContext().getContentResolver().delete(saveUri, null, null); } catch (Exception ignored) {}
+            saveUri = null;
+        }
+    }
+
     @PluginMethod
     public void start(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33 && !askedNotify &&

@@ -48,15 +48,38 @@
   let fg=false,callPaused=false;
   function playingNow(){const p=document.getElementById('icoPause');return !!(p&&!p.hidden)}
   const playBtn=()=>{const b=document.getElementById('play');b&&b.click()};
+  /* bảng điều khiển trên màn hình khoá: giữ cả lúc tạm dừng (để bấm đọc tiếp), tắt khi rời trang đọc hoặc dừng quá 15 phút */
+  const q=id=>document.getElementById(id);
+  let pausedAt=0,lastSent='';
   setInterval(()=>{
+    if(!DT)return;
     const on=playingNow();if(on)callPaused=false;
-    /* đang tạm dừng vì cuộc gọi: giữ chế độ chạy nền để biết lúc gọi xong */
-    if(!DT||on===fg||(!on&&callPaused))return;fg=on;
-    if(on){const t=document.getElementById('rtitle');DT.start({title:(t&&t.textContent)||'Đọc và nghe truyện'}).catch(()=>{})}
-    else DT.stop().catch(()=>{});
+    const rd=q('reader'),inReader=!!(rd&&!rd.hidden);
+    if(on)pausedAt=0;else if(fg&&!pausedAt)pausedAt=Date.now();
+    const keep=on||callPaused||(fg&&inReader&&pausedAt&&Date.now()-pausedAt<15*60*1000);
+    const t=q('rtitle'),title=(t&&t.textContent)||'Đọc và nghe truyện';
+    if(keep&&!fg){fg=true;lastSent='';DT.start({title}).catch(()=>{})}
+    else if(!keep&&fg){fg=false;pausedAt=0;DT.stop().catch(()=>{});return}
+    if(!fg||typeof DT.media!=='function')return;
+    const h=document.querySelector('#text h2'),sk=q('seek');
+    const st={title,chapter:(h&&h.textContent)||'',playing:on,pos:sk?Number(sk.value)||0:0,dur:sk?(Number(sk.max)||0)+1:0};
+    const k=JSON.stringify(st);if(k===lastSent)return;lastSent=k;
+    DT.media(st).catch(()=>{});
   },1000);
+  const click=id=>{const b=q(id);b&&b.click()};
   if(DT&&DT.addListener){
     DT.addListener('stopPressed',()=>{callPaused=false;if(playingNow())playBtn()});
+    /* nút trên màn hình khoá, thông báo, tai nghe */
+    DT.addListener('media',e=>{
+      const a=e&&e.a;callPaused=false;lastSent='';
+      if(a==='play'){if(!playingNow())playBtn()}
+      else if(a==='pause'){if(playingNow())playBtn()}
+      else if(a==='next')click('nextS');
+      else if(a==='prev')click('prevS');
+      else if(a==='nextCh')click('nextCh');
+      else if(a==='prevCh')click('prevCh');
+      else if(a==='seek'){const sk=q('seek');if(sk){sk.value=String(Math.max(0,Math.min(Number(sk.max)||0,Number(e.v)||0)));sk.dispatchEvent(new Event('change'))}}
+    });
     /* ---------- 2b. có cuộc gọi: tạm dừng; gọi xong: đọc tiếp ---------- */
     DT.addListener('call',e=>{
       if(e&&e.on){if(playingNow()){callPaused=true;playBtn()}}
