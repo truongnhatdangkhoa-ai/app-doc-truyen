@@ -19,3 +19,10 @@ Giấy phép các giọng: Ngọc Huyền mới ghi Apache-2.0 và có trong kho
 - `android/`: dự án Capacitor. Kho này công khai, nên khoá ký APK chỉ nằm ở `android/signing/app.p12` dạng đã khoá bằng mật khẩu; mật khẩu là secret `KHOA_KY` của kho, không bao giờ ghi vào kho.
 - Mỗi lần đẩy lên nhánh main, `.github/workflows/apk.yml` đóng gói APK, tạo bản phát hành và cập nhật nhánh `ban-moi`. App trên điện thoại đọc `update.json` ở nhánh đó: nếu chỉ trang thay đổi thì tự tải trang mới, nếu mã bản app tăng thì báo cài APK mới.
 - Không đưa file truyện có bản quyền vào kho (thư mục `stories/` bị bỏ qua).
+
+## Kho truyện trên Google Drive
+
+- `kho-drive/`: đưa truyện và giọng đọc lên Google Drive từ máy tính, điện thoại tải về bằng một mã, không cần đăng nhập Google. Cách cài và dùng: [kho-drive/HUONG-DAN.md](kho-drive/HUONG-DAN.md).
+- `kho-drive/apps-script/Code.gs`: script chạy trên tài khoản Google của người dùng, giữ thư mục kho riêng tư.
+- `kho-drive/pc-app/`: app máy tính (C#, .NET 8, Avalonia). `.github/workflows/pc-app.yml` đóng gói `KhoTruyen.exe` cho Windows và tạo bản phát hành `pc-v…`.
+- `kho-drive/thu/may-gia-lap.mjs`: giả lập script bằng Node để thử app mà không cần tài khoản Google.

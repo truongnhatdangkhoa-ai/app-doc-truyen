@@ -136,6 +136,7 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
 .plist{display:grid;gap:8px;margin-bottom:10px}
 .prow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .prow .pick{flex:1 1 180px;text-align:start}
+#khoList .pick{min-width:0;overflow-wrap:anywhere}#khoList .pick small{opacity:.7;font-size:12px}
 .prow small{color:inherit;opacity:.7;font-size:12px}
 .prow input{flex:1 1 180px;width:auto}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
@@ -243,6 +244,9 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
 <div class="sheet" id="addSheet" hidden role="dialog" aria-label="Thêm truyện"><div>
   <div class="grab"></div>
   <h3>Thêm truyện của bạn <button class="ib" data-close aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+  <div class="row"><span class="lb">Kho trên Drive</span>
+    <div class="seg"><button class="chip on" id="khoOpen">Mở kho trên Drive</button></div>
+    <p class="hint">Truyện và giọng đọc bạn đẩy lên từ app Kho truyện trên máy tính.</p></div>
   <div class="row"><span class="lb">Mở file trên máy</span>
     <div class="seg"><label class="chip on" for="addFile">Chọn file truyện</label><label class="chip" for="bkFile">Khôi phục từ file sao lưu</label><input type="file" id="addFile" class="vh" accept=".txt,.epub,.pdf,.mobi,.prc,.azw,.azw3,.pdb,text/plain,application/epub+zip,application/pdf,application/x-mobipocket-ebook"></div>
     <p class="hint" id="addFileHint">Mở được file TXT, EPUB, PDF, MOBI, PRC và AZW3 không có khoá bản quyền (DRM). Trang tự lấy tên truyện và chia chương. Chương nhận theo những dòng bắt đầu bằng Chương, Hồi, Phần, Quyển hoặc Chapter.</p></div>
@@ -261,6 +265,17 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
   <div class="stack"><button class="btn" id="lineEq">Ẩn dòng này ở mọi chương</button></div>
   <div class="row" style="margin-top:16px"><label for="lineTxt">Hoặc chỉ lấy phần chữ quảng cáo (xoá bớt chữ thừa trong ô)</label><input type="text" id="lineTxt" autocomplete="off"></div>
   <div class="stack"><button class="btn alt" id="lineHas">Ẩn mọi dòng có chữ trong ô</button><button class="btn alt" id="lineCut">Chỉ xoá chữ trong ô, giữ phần còn lại</button></div>
+</div></div>
+
+<div class="sheet" id="khoSheet" hidden role="dialog" aria-label="Kho trên Drive"><div>
+  <div class="grab"></div>
+  <h3>Kho trên Drive <button class="ib" data-close aria-label="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+  <div class="row" id="khoSet"><label for="khoCode">Mã kết nối</label><input type="text" id="khoCode" placeholder="Dán mã bắt đầu bằng KHO1." autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="seg" style="margin-top:10px"><button class="chip on" id="khoSave">Kết nối</button></div>
+    <p class="hint">Mã nằm ở ô Mã cho điện thoại trong app Kho truyện trên máy tính. Chỉ cần dán một lần, không cần đăng nhập Google.</p></div>
+  <p class="pstat" id="khoStat"></p>
+  <div class="plist" id="khoList"></div>
+  <div class="seg" id="khoTools" hidden><button class="chip" id="khoRe">Làm mới</button><button class="chip" id="khoForget">Đổi mã kết nối</button></div>
 </div></div>
 
 <div class="toast" id="toast" hidden></div>
@@ -1533,6 +1548,114 @@ $('#lineEq').addEventListener('click',()=>{if(addRule(lineText,'eq',lineSc))line
 $('#lineHas').addEventListener('click',()=>{if(addRule($('#lineTxt').value,'has',lineSc))lineDone('Đã ẩn mọi dòng có chữ đó')});
 $('#lineCut').addEventListener('click',()=>{if(addRule($('#lineTxt').value,'cut',lineSc))lineDone('Đã xoá chữ đó')});
 
+/* ---- kho trên Drive: tải truyện và giọng đọc từ thư mục Drive riêng của bạn qua Google Apps Script (xem kho-drive/) ---- */
+const KHO={cfg:LS.get('dt_kho',null),got:LS.get('dt_kho_got',{}),items:[],busy:null,loaded:false};
+function khoParse(code){
+  code=String(code||'').replace(/\s+/g,'');
+  if(!/^KHO1\./.test(code))throw new Error('mã phải bắt đầu bằng KHO1.');
+  let b=code.slice(5).replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
+  let o;try{o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0))))}catch(e){throw new Error('mã bị thiếu hoặc sai, hãy chép lại cả mã')}
+  if(!o||!o.k||!(/^https:\/\//.test(o.u)||/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(o.u)))throw new Error('mã không đúng');
+  return {u:o.u,k:o.k};
+}
+async function khoGet(q){
+  const url=KHO.cfg.u+'?'+new URLSearchParams(Object.assign({k:KHO.cfg.k},q));
+  let r;try{r=await fetch(url,{cache:'no-store'})}catch(e){throw new Error('không kết nối được, hãy kiểm tra mạng')}
+  const t=await r.text();let j;
+  try{j=JSON.parse(t)}catch(e){throw new Error(/<html/i.test(t)?'script chưa mở cho Bất kỳ ai truy cập hoặc link đã đổi':'kho trả lời lạ ('+r.status+')')}
+  if(!j.ok)throw new Error(j.error||'kho báo lỗi');
+  return j;
+}
+function khoHas(it){const g=KHO.got[it.id];return !!g&&(it.kind==='voice'?P.list.some(v=>v.id===g):custom.some(s=>s.id===g))}
+function khoStat(m){$('#khoStat').textContent=m}
+function renderKho(){
+  const on=!!KHO.cfg;$('#khoSet').hidden=on;$('#khoTools').hidden=!on;
+  if(!on){$('#khoList').innerHTML='';khoStat('');return}
+  $('#khoList').innerHTML=KHO.items.map(it=>{const has=khoHas(it);return `<div class="prow"><div class="pick"><b>${esc(it.name)}</b><br><small>${it.kind==='voice'?'Giọng đọc':it.chapters+' chương'}${it.by?' · '+esc(it.by):''} · ${MB(it.size)}</small></div>`+
+    `<button class="chip${has?'':' on'}" data-kdl="${esc(it.id)}"${KHO.busy||has?' disabled':''}>${KHO.busy===it.id?'Đang tải…':has?'Đã có trên máy':'Tải về'}</button></div>`}).join('');
+}
+async function khoList(){
+  if(!KHO.cfg)return renderKho();
+  khoStat('Đang xem kho…');
+  try{
+    const j=await khoGet({a:'list'});KHO.loaded=true;
+    KHO.items=j.items.sort((a,b)=>a.kind.localeCompare(b.kind)||a.name.localeCompare(b.name,'vi'));
+    const nS=KHO.items.filter(x=>x.kind==='story').length,nV=KHO.items.length-nS;
+    khoStat(KHO.items.length?'Kho có '+nS+' truyện và '+nV+' giọng đọc.':'Kho chưa có gì. Hãy thêm truyện từ app Kho truyện trên máy tính.');
+  }catch(e){khoStat('Không xem được kho: '+e.message)}
+  renderKho();
+}
+async function khoFetch(it,label){
+  const parts=[];let got=0;
+  for(let i=0;i<it.parts;i++){
+    let j;
+    for(let n=1;;n++){try{j=await khoGet({a:'part',id:it.id,i});break}catch(e){if(n>=3)throw e;await new Promise(r=>setTimeout(r,1500*n))}}
+    const bin=atob(j.data),u=new Uint8Array(bin.length);for(let x=0;x<bin.length;x++)u[x]=bin.charCodeAt(x);
+    parts.push(u);got+=u.length;khoStat(label+': '+MB(got)+' / '+MB(it.size));
+  }
+  if(got!==it.size)throw new Error('tải về không đủ ('+MB(got)+')');
+  const blob=new Blob(parts);
+  if(it.sha256&&window.crypto&&crypto.subtle){
+    const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    if(h!==it.sha256)throw new Error('file tải về bị hỏng, hãy thử lại');
+  }
+  return blob;
+}
+/* gói truyện: gzip, dòng 1 là {v,title,by,chapters}, mỗi dòng sau là một chương {t,p} */
+async function khoStory(it,blob){
+  if(!window.DecompressionStream||!window.TextDecoderStream)throw new Error('máy chưa giải nén được, hãy cập nhật Android System WebView');
+  const rd=blob.stream().pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream()).getReader();
+  const st=newStore();let head=null,buf='',n=0;
+  const line=l=>{
+    if(!l.trim())return;const o=JSON.parse(l);
+    if(!head){if(o.v!==1)throw new Error('gói truyện mới hơn app, hãy cập nhật app');head=o;st.title=o.title||it.name;return}
+    st.add({t:o.t,p:o.p});if(++n%300===0)khoStat('Đang lưu '+it.name+': '+n+' / '+(head.chapters||it.chapters)+' chương…');
+  };
+  try{
+    for(;;){const {done,value}=await rd.read();if(done)break;buf+=value;let k;while((k=buf.indexOf('\n'))>=0){line(buf.slice(0,k));buf=buf.slice(k+1)}}
+    line(buf);
+    if(!head)throw new Error('gói truyện rỗng');
+    await st.finish(it.name);
+  }catch(e){await st.cancel();throw e}
+  const s=custom[custom.length-1];
+  if(head.by){s.by=head.by;await saveCustom();renderLib()}
+  return s.id;
+}
+async function khoVoice(it,blob){
+  const cfg=JSON.parse((await khoGet({a:'info',id:it.id})).info||'null');
+  if(!cfg||!cfg.audio||!cfg.phoneme_id_map)throw new Error('kho thiếu cấu hình giọng (.onnx.json)');
+  if(cfg.phoneme_type&&cfg.phoneme_type!=='espeak')throw new Error('kiểu tách âm '+cfg.phoneme_type+' chưa được hỗ trợ');
+  const id='k'+Date.now();
+  await IDB.put('m:'+id,blob);await IDB.put('c:'+id,JSON.stringify(cfg));
+  P.list.push({id,name:it.name,size:blob.size});await IDB.put('voices',P.list);
+  keepStore();prefs.engine='piper';prefs.pvoice=id;savePrefs();renderPiper();
+  return id;
+}
+$('#khoOpen').addEventListener('click',()=>{openSheet('#khoSheet');renderKho();if(KHO.cfg)khoList()});
+$('#khoSave').addEventListener('click',async()=>{
+  let c;try{c=khoParse($('#khoCode').value)}catch(e){khoStat('Chưa kết nối được: '+e.message);return}
+  const old=KHO.cfg;KHO.cfg=c;khoStat('Đang kết nối…');
+  try{await khoGet({a:'list'})}catch(e){KHO.cfg=old;khoStat('Chưa kết nối được: '+e.message);return}
+  LS.set('dt_kho',c);$('#khoCode').value='';khoList();
+});
+$('#khoRe').addEventListener('click',khoList);
+$('#khoForget').addEventListener('click',()=>{KHO.cfg=null;KHO.items=[];LS.set('dt_kho',null);renderKho();khoStat('Dán mã kết nối mới từ app máy tính.')});
+$('#khoList').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-kdl]');if(!b||KHO.busy)return;
+  const it=KHO.items.find(x=>x.id===b.dataset.kdl);if(!it)return;
+  if(it.kind==='story'&&importing){khoStat('Đang thêm một truyện khác, đợi xong rồi tải.');return}
+  KHO.busy=it.id;if(it.kind==='story')importing=true;renderKho();
+  try{
+    const blob=await khoFetch(it,'Đang tải '+it.name);
+    khoStat('Đang lưu '+it.name+' vào máy…');
+    const lid=it.kind==='voice'?await khoVoice(it,blob):await khoStory(it,blob);
+    KHO.got[it.id]=lid;LS.set('dt_kho_got',KHO.got);
+    if(it.kind==='story')openSheet('#khoSheet');
+    khoStat(it.kind==='voice'?'Đã tải giọng '+it.name+'. Giọng này đang được chọn để đọc.':'Đã tải '+it.name+'. Truyện đã nằm trong tủ truyện.');
+  }catch(err){khoStat('Không tải được '+it.name+': '+err.message)}
+  if(it.kind==='story')importing=false;
+  KHO.busy=null;renderKho();
+});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)savePos()});
 window.addEventListener('pagehide',savePos);
 setRate(prefs.rate);applyLook();setTimer(0);renderLib();renderPiper();loadList().then(()=>{renderPiper();if(P.list.length)keepStore()});loadCustom();
