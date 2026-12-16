@@ -52,21 +52,36 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KHOA_KY: ${{ secrets.KHOA_KY }}
         run: |
           set -euo pipefail
           # Khoá ký phải giữ nguyên giữa các bản, để bản APK sau cài đè được bản trước.
+          # Kho công khai: khoá chỉ nằm trong kho ở dạng đã khoá bằng mật khẩu KHOA_KY (secret của kho), không bao giờ để mật khẩu trong kho.
+          KS=android/signing/app.p12
           if [ -n "${KEYSTORE_BASE64:-}" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/app.jks"
             { echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"; echo "KEY_ALIAS=$KEY_ALIAS"; echo "KEY_PASSWORD=$KEY_PASSWORD"; } >> "$GITHUB_ENV"
-          elif [ -f android/signing/release.jks ]; then
-            cp android/signing/release.jks "$RUNNER_TEMP/app.jks"
-            sed -n 's/^storePassword=/KEYSTORE_PASSWORD=/p; s/^keyAlias=/KEY_ALIAS=/p; s/^keyPassword=/KEY_PASSWORD=/p' android/signing/release.properties >> "$GITHUB_ENV"
+          elif [ -n "${KHOA_KY:-}" ] && { [ -f "$KS" ] || [ "$GITHUB_REF" = "refs/heads/main" ]; }; then
+            [ ${#KHOA_KY} -ge 12 ] || { echo "Mật khẩu KHOA_KY cần ít nhất 12 ký tự"; exit 1; }
+            if [ ! -f "$KS" ]; then
+              # lần đầu: tạo khoá ký mới, khoá bằng KHOA_KY rồi lưu vào kho
+              mkdir -p android/signing
+              keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias doctruyen -keyalg RSA -keysize 4096 -validity 36500 \
+                -storepass:env KHOA_KY -keypass:env KHOA_KY -dname "CN=Doc truyen"
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add -f "$KS"
+              git commit -q -m "Thêm khoá ký mới (đã khoá bằng mật khẩu) [skip ci]"
+              git push "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+            fi
+            cp "$KS" "$RUNNER_TEMP/app.jks"
+            { echo "KEYSTORE_PASSWORD=$KHOA_KY"; echo "KEY_ALIAS=doctruyen"; echo "KEY_PASSWORD=$KHOA_KY"; } >> "$GITHUB_ENV"
           elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
             # nhánh thử: chỉ kiểm tra đóng gói được, ký bằng khoá tạm và không phát hành
             keytool -genkeypair -keystore "$RUNNER_TEMP/app.jks" -storetype PKCS12 -alias tam -keyalg RSA -keysize 2048 -validity 30 -storepass tamthoi -keypass tamthoi -dname "CN=Thu"
             { echo "KEYSTORE_PASSWORD=tamthoi"; echo "KEY_ALIAS=tam"; echo "KEY_PASSWORD=tamthoi"; } >> "$GITHUB_ENV"
           else
-            echo "Chưa có khoá ký APK"; exit 1
+            echo "Chưa có khoá ký APK: thêm secret KHOA_KY (mật khẩu tự đặt, từ 12 ký tự) trong Settings > Secrets and variables > Actions."; exit 1
           fi
           echo "KEYSTORE_FILE=$RUNNER_TEMP/app.jks" >> "$GITHUB_ENV"
 
@@ -126,25 +141,3 @@ jobs:
           git commit -q -m "Bản ${WEB_VERSION}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" ban-moi
           rm -rf .git
-
-      - name: Đẩy sang kho công khai chỉ chứa bản phát hành
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        env:
-          RELEASES_DEPLOY_KEY: ${{ secrets.RELEASES_DEPLOY_KEY }}
-        run: |
-          set -euo pipefail
-          mkdir -p ~/.ssh
-          if [ -n "${RELEASES_DEPLOY_KEY:-}" ]; then printf '%s\n' "$RELEASES_DEPLOY_KEY" > ~/.ssh/releases_key
-          elif [ -f android/signing/releases_deploy_key ]; then cp android/signing/releases_deploy_key ~/.ssh/releases_key
-          else echo "Chưa có khoá đẩy sang kho công khai, bỏ qua"; exit 0; fi
-          chmod 600 ~/.ssh/releases_key
-          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
-          cd release
-          git init -q -b main
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Bản ${WEB_VERSION}"
-          GIT_SSH_COMMAND="ssh -i ~/.ssh/releases_key -o IdentitiesOnly=yes" git push -f "git@github.com:${GITHUB_REPOSITORY_OWNER}/app-doc-truyen-releases.git" main
-          rm -rf .git ~/.ssh/releases_key

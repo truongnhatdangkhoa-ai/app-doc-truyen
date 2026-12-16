@@ -5,3 +5,13 @@ android/app/build/
 android/build/
 android/.gradle/
 android/local.properties
+
+# không để truyện, khoá ký trần hay mật khẩu trong kho công khai
+stories/
+*.jks
+*.keystore
+*.properties
+!gradle/wrapper/gradle-wrapper.properties
+!android/gradle/wrapper/gradle-wrapper.properties
+!android/gradle.properties
+*deploy_key*

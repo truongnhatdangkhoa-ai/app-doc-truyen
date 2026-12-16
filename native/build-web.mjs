@@ -9,7 +9,6 @@ const native = Number(fs.readFileSync(path.join(root, 'native/NATIVE_VERSION'), 
 const web = process.env.WEB_VERSION || '1.0.0';
 const owner = 'truongnhatdangkhoa-ai';
 const sources = (process.env.UPDATE_SOURCES || [
-  `https://raw.githubusercontent.com/${owner}/app-doc-truyen-releases/main/update.json`,
   `https://raw.githubusercontent.com/${owner}/app-doc-truyen/ban-moi/update.json`,
 ].join(',')).split(',').map(s => s.trim()).filter(Boolean);
 const build = { web, native, sources, repo: `${owner}/app-doc-truyen`, branch: 'ban-moi' };
