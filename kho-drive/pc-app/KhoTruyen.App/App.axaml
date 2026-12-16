@@ -1,0 +1,33 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="KhoTruyen.App.App"
+             RequestedThemeVariant="Light">
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Button.chinh">
+      <Setter Property="Background" Value="#1E376B" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.chinh:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#2B4C8F" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="TextBlock.nho">
+      <Setter Property="Foreground" Value="#5B6475" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.tieude">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="Border.the">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="#DDE2EA" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="14" />
+    </Style>
+  </Application.Styles>
+</Application>

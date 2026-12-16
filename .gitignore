@@ -15,3 +15,8 @@ stories/
 !android/gradle/wrapper/gradle-wrapper.properties
 !android/gradle.properties
 *deploy_key*
+
+# app máy tính Kho truyện
+kho-drive/pc-app/**/bin/
+kho-drive/pc-app/**/obj/
+kho-drive/pc-app/**/out/

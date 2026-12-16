@@ -1,0 +1,102 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:KhoTruyen.App"
+        x:Class="KhoTruyen.App.MainWindow"
+        x:DataType="local:MainWindow"
+        Title="Kho truyện - app Đọc truyện"
+        Icon="/Assets/icon.ico"
+        Width="1000" Height="680" MinWidth="760" MinHeight="520"
+        Background="#F3F5F9">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+
+    <!-- kết nối -->
+    <Border Classes="the" Grid.Row="0" Margin="0,0,0,12">
+      <Grid ColumnDefinitions="*,220,Auto" RowDefinitions="Auto,Auto,Auto">
+        <TextBlock Classes="tieude" Grid.ColumnSpan="3" Text="Kết nối với kho trên Google Drive" />
+        <TextBox x:Name="UrlBox" Grid.Row="1" Grid.Column="0" Margin="0,0,8,0"
+                 Watermark="Link script, dạng https://script.google.com/macros/s/.../exec" />
+        <TextBox x:Name="KeyBox" Grid.Row="1" Grid.Column="1" Margin="0,0,8,0" PasswordChar="•"
+                 Watermark="Mã quản lý" />
+        <Button x:Name="ConnectBtn" Grid.Row="1" Grid.Column="2" Classes="chinh" Content="Kết nối" Click="OnConnect" />
+        <TextBlock Classes="nho" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,6,0,0"
+                   Text="Link và mã quản lý lấy ở bước cài script (xem HUONG-DAN.md). App nhớ chúng trên máy này, mã quản lý được khoá bằng tài khoản Windows của bạn." />
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,330">
+      <!-- danh sách -->
+      <Border Classes="the" Grid.Column="0" Margin="0,0,12,0">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="tieude" Text="Trong kho" />
+            <TextBlock x:Name="CountText" Grid.Column="1" Classes="nho" VerticalAlignment="Center" />
+          </Grid>
+          <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+            <Button x:Name="AddStoryBtn" Classes="chinh" Content="Thêm truyện (TXT, EPUB)" Margin="0,0,8,6" Click="OnAddStory" />
+            <Button x:Name="AddVoiceBtn" Content="Thêm giọng đọc (.onnx)" Margin="0,0,8,6" Click="OnAddVoice" />
+            <Button x:Name="RefreshBtn" Content="Làm mới" Margin="0,0,8,6" Click="OnRefresh" />
+            <Button x:Name="DeleteBtn" Content="Xoá mục đã chọn" Margin="0,0,8,6" Click="OnDelete" />
+          </WrapPanel>
+          <ListBox x:Name="ItemList" Grid.Row="2" SelectionMode="Multiple,Toggle" Background="Transparent">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:ItemView">
+                <Grid ColumnDefinitions="Auto,*,Auto" Margin="2,4">
+                  <Border Width="38" Height="38" CornerRadius="8" Background="{Binding Color}" Margin="0,0,10,0">
+                    <TextBlock Text="{Binding Badge}" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Detail}" Classes="nho" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding Size}" Classes="nho" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Border>
+
+      <!-- bên phải -->
+      <ScrollViewer Grid.Column="1">
+        <StackPanel Spacing="12">
+          <Border Classes="the">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="tieude" Text="Mã cho điện thoại" />
+              <TextBlock Classes="nho" Text="Trong app trên điện thoại: Thêm truyện > Kho trên Drive, dán mã này một lần. Điện thoại chỉ xem và tải được, không sửa được kho." />
+              <TextBox x:Name="CodeBox" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas,Menlo,monospace" FontSize="12" MinHeight="60" />
+              <WrapPanel>
+                <Button x:Name="CopyBtn" Content="Chép mã" Margin="0,0,8,0" Click="OnCopy" />
+                <Button x:Name="NewKeyBtn" Content="Đổi mã điện thoại" Click="OnNewKey" />
+              </WrapPanel>
+              <TextBlock Classes="nho" Text="Lỡ để lộ mã thì bấm Đổi mã điện thoại, rồi dán mã mới vào điện thoại. Mã cũ hết dùng được ngay." />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="the">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="tieude" Text="Khi thêm truyện" />
+              <CheckBox x:Name="FilterBox" Content="Bỏ dòng quảng cáo (link web, nguồn...)" IsChecked="True" />
+              <CheckBox x:Name="ReplaceBox" Content="Thay bản cũ cùng tên trong kho" IsChecked="True" />
+              <Expander Header="Mẫu dòng quảng cáo" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="nho" Text="Mỗi dòng một mẫu (biểu thức chính quy, không phân biệt hoa thường). Chỉ dòng ngắn dưới 200 ký tự mới bị bỏ." />
+                  <TextBox x:Name="PatternBox" AcceptsReturn="True" TextWrapping="NoWrap" Height="150" FontFamily="Consolas,Menlo,monospace" FontSize="12" />
+                  <Button Content="Dùng mẫu mặc định" Click="OnDefaultPatterns" />
+                </StackPanel>
+              </Expander>
+              <Expander x:Name="RemovedExp" HorizontalAlignment="Stretch" Header="Dòng đã bỏ ở lần thêm gần nhất">
+                <TextBox x:Name="RemovedBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="150" FontSize="12" />
+              </Expander>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- trạng thái -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,220" Margin="0,12,0,0">
+      <TextBlock x:Name="StatusText" TextWrapping="Wrap" VerticalAlignment="Center" Text="Chưa kết nối." />
+      <ProgressBar x:Name="Progress" Grid.Column="1" Minimum="0" Maximum="100" IsVisible="False" Height="8" VerticalAlignment="Center" />
+    </Grid>
+  </Grid>
+</Window>
