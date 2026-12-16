@@ -15,6 +15,7 @@
 --line:light-dark(#e2e8ea,#22343a);--card:light-dark(#f3f6f7,#152227);
 --deep:light-dark(#0f3b46,#0a2a32);--acc:#ff6b4a;--accd:light-dark(#d9482a,#ff8a6e);--hl:light-dark(#ffe1d6,#4d2519)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=paper]{color-scheme:light;--bg:#f4ecdc;--ink:#3b2f22;--mut:#7b6a55;--line:#e2d4bb;--card:#ebdfc8;--hl:#f2c9a6}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -825,6 +826,8 @@ $('#timers').addEventListener('click',e=>{const b=e.target.closest('[data-t]');i
 const THEMES=[['auto','Theo máy'],['light','Sáng'],['paper','Giấy'],['dark','Tối']];
 function applyLook(){
   const r=$('#reader');r.className='reader'+(prefs.theme==='auto'?'':' t-'+prefs.theme);
+  /* cả app (trang chính, bảng cài đặt, các bảng chọn) theo cùng nền đã chọn, không chỉ phần chữ truyện */
+  if(prefs.theme==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',prefs.theme);
   const t=$('#text').style;t.setProperty('--fs',prefs.fs+'px');t.setProperty('--lh',prefs.lh);t.setProperty('--ls',prefs.ls+'em');
   $('#fsVal').textContent=prefs.fs+' px';$('#lhVal').textContent=Number(prefs.lh).toFixed(2)+'×';$('#lsVal').textContent=prefs.ls?'+'+Math.round(prefs.ls*1000)/10+'%':'bình thường';
   $('#fsR').value=prefs.fs;$('#lhR').value=prefs.lh;$('#lsR').value=prefs.ls;
