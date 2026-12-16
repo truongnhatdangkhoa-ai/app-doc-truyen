@@ -417,7 +417,7 @@ function advance(){
   else{playing=false;ui();savePos();toast('Hết truyện rồi')}
 }
 function stop(){playing=false;token++;stopAudio();if(synth&&(synth.speaking||synth.pending))synth.cancel();ui()}
-function ui(){$('#icoPlay').hidden=playing;$('#icoPause').hidden=!playing;$('#play').setAttribute('aria-label',playing?'Tạm dừng':'Nghe');if(cur)mark()}
+function ui(){const a=$('#icoPlay'),b=$('#icoPause');a.toggleAttribute('hidden',playing);b.toggleAttribute('hidden',!playing);/* phần app gốc đọc .hidden để biết đang nghe */a.hidden=playing;b.hidden=!playing;$('#play').setAttribute('aria-label',playing?'Tạm dừng':'Nghe');if(cur)mark()}
 $('#play').addEventListener('click',()=>{if(playing){stop();return}if(prefs.engine==='piper')audioOn();playing=true;ui();speak()});
 $('#prevS').addEventListener('click',()=>{if(si>0){si--}else if(ch>0){gotoChapter(ch-1);return}savePos();playing?speak():(mark(),scrollToSent(true))});
 $('#nextS').addEventListener('click',()=>{if(si<sents.length-1){si++}else if(ch<cur.chapters.length-1){gotoChapter(ch+1);return}savePos();playing?speak():(mark(),scrollToSent(true))});
@@ -431,7 +431,7 @@ $('#prevCh').addEventListener('click',()=>{si>0?gotoChapter(ch):gotoChapter(ch-1
 const RATES=[0.8,1,1.2,1.5,2];
 let rateT=null;
 function setRate(r){const nr=Math.round(r*10)/10,changed=nr!==prefs.rate;prefs.rate=nr;savePrefs();$('#rateBtn').textContent=prefs.rate.toFixed(1)+'×';$('#rate').value=prefs.rate;$('#rateVal').textContent=prefs.rate.toFixed(1)+'×';
-  if(!changed)return;P.cache.clear();
+  if(!changed)return;pClear();
   /* bấm đổi tốc độ nhiều lần liền nhau: chỉ đọc lại một lần, sau khi ngừng bấm */
   clearTimeout(rateT);if(playing){token++;stopAudio();rateT=setTimeout(()=>{if(playing)speak()},450)}}
 $('#rateBtn').addEventListener('click',()=>{const i=RATES.findIndex(r=>r>prefs.rate+0.01);setRate(i<0?RATES[0]:RATES[i])});
@@ -442,7 +442,7 @@ $('#testVoice').addEventListener('click',()=>{if(prefs.engine==='piper'){stop();
 
 
 /* ---- giọng Piper (chạy ngay trên trình duyệt) ---- */
-var P={cfg:null,sess:null,sessId:null,rt:null,phWasm:null,phData:null,loading:null,q:Promise.resolve(),cache:new Map(),ctx:null,src:null,pend:{},list:[],edit:null,dl:null};
+var P={cfg:null,sess:null,sessId:null,rt:null,phWasm:null,phData:null,loading:null,q:Promise.resolve(),cache:new Map(),ctx:null,src:null,srcs:[],pend:{},list:[],edit:null,dl:null};
 const IDB={db:null,
   open(){return this.db||(this.db=new Promise((res,rej)=>{const r=indexedDB.open('doc-truyen',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
   async get(k){const d=await this.open();return new Promise((res,rej)=>{const q=d.transaction('f').objectStore('f').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
@@ -463,7 +463,7 @@ async function fetchBuf(url,label){
   const out=new Uint8Array(got);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out.buffer;
 }
 function audioOn(){try{if(!P.ctx)P.ctx=new (window.AudioContext||window.webkitAudioContext)();P.ctx.resume()}catch(e){}}
-function stopAudio(){if(P.src){P.src.onended=null;try{P.src.stop()}catch(e){}P.src=null}}
+function stopAudio(){for(const s of P.srcs){s.onended=null;try{s.stop()}catch(e){}}P.srcs=[];if(P.src){P.src.onended=null;try{P.src.stop()}catch(e){}P.src=null}}
 /* danh sách giọng đã lưu */
 async function loadList(){
   try{
@@ -518,12 +518,22 @@ async function dlVoice(id){
 }
 function keepStore(){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}}
 function curVoice(){return P?P.list.find(v=>v.id===prefs.pvoice):null}
-function dropSession(){if(P.sess&&P.sess.release)P.sess.release().catch(()=>{});P.sess=null;P.sessId=null;P.cfg=null;P.loading=null;P.cache.clear()}
+function dropSession(){if(P.sess&&P.sess.release)P.sess.release().catch(()=>{});pClear();P.sess=null;P.sessId=null;P.cfg=null;P.loading=null}
+/* bộ tạo giọng chạy ở luồng riêng (proxy) để trang không bị đứng khi đang tạo câu; máy nào không chạy được thì quay về luồng chính */
+function ortEnv(px){ort.env.wasm.numThreads=1;ort.env.wasm.proxy=px;ort.env.wasm.wasmPaths=new URL('ort/',location.href).href}
+async function ortSession(blob){
+  try{return await ort.InferenceSession.create(new Uint8Array(await blob.arrayBuffer()),{executionProviders:['wasm']})}
+  catch(e){
+    if(!ort.env.wasm.proxy)throw e;
+    LS.set('dt_noproxy',true);window.ort=undefined;await loadScript('ort/ort.wasm.min.js?np');ortEnv(false);
+    return await ort.InferenceSession.create(new Uint8Array(await blob.arrayBuffer()),{executionProviders:['wasm']});
+  }
+}
 async function ensureRuntime(){
   if(!P.rt)P.rt=(async()=>{
     busy('Đang nạp bộ đọc…');
     if(!window.ort)await loadScript('ort/ort.wasm.min.js');
-    ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;ort.env.wasm.wasmPaths=new URL('ort/',location.href).href;
+    ortEnv(!LS.get('dt_noproxy',false));
     if(!window.createPiperPhonemize)await loadScript('piper/piper_phonemize.js');
     P.phWasm=await fetchBuf('piper/piper_phonemize.wasm');
     const b64=new TextDecoder().decode(await fetchBuf('piper/piper_phonemize.data.b64.txt','Đang tải bộ đọc'));
@@ -542,7 +552,7 @@ async function ensurePiper(){
     const blob=await IDB.get('m:'+v.id),cfg=await IDB.get('c:'+v.id);
     if(!blob||!cfg)throw new Error('nofile');
     busy('Đang mở giọng '+v.name+'…');
-    const sess=await ort.InferenceSession.create(new Uint8Array(await blob.arrayBuffer()),{executionProviders:['wasm']});
+    const sess=await ortSession(blob);
     P.cfg=JSON.parse(cfg);P.sess=sess;P.sessId=v.id;
   })();
   try{await P.loading}catch(e){P.loading=null;throw e}
@@ -566,16 +576,33 @@ async function phonemize(text){
   }
   throw new Error('không tách được âm ('+PH.errs.join(' ').slice(0,80)+')');
 }
-/* câu dài: tách ở dấu phẩy thành vài đoạn, tạo từng đoạn rồi nối lại, nghỉ giữa các đoạn để máy kịp nhận thao tác (bấm nút không bị treo lâu) */
+/* câu dài: tách thành đoạn ngắn (ở dấu phẩy, nếu không có thì ở khoảng trắng) để đọc được ngay đoạn đầu trong lúc máy tạo các đoạn sau */
+/* chia câu thành đoạn ngắn để đọc được ngay; đoạn đầu ngắn nhất để bấm là có tiếng sớm */
+const PC=new Map();
 function pieces(text){
-  if(text.length<=110)return [text];
-  const parts=text.split(/(?<=[,;:])\s+/),out=[];let buf='';
-  for(const x of parts){if(buf&&buf.length+x.length>90){out.push(buf);buf=x}else buf=buf?buf+' '+x:x}
-  if(buf)out.push(buf);
+  let r=PC.get(text);if(r)return r;
+  r=pieces0(text.replace(/^[—–-]\s*/,''));
+  if(r[0].length>45){
+    const a=r[0],cut=a.lastIndexOf(' ',36);
+    if(cut>=12){const rest=a.slice(cut+1);r=[a.slice(0,cut),...r.slice(1)];
+      if(r.length>1&&rest.length+r[1].length<=60)r[1]=rest+' '+r[1];else r.splice(1,0,rest)}
+  }
+  if(PC.size>400)PC.clear();PC.set(text,r);return r;
+}
+function pieces0(text){
+  if(text.length<=60)return [text];
+  const parts=[];
+  for(const x of text.split(/(?<=[,;:])\s+/)){
+    if(x.length<=75){parts.push(x);continue}
+    let w='';for(const y of x.split(/\s+/)){if(w&&w.length+y.length>50){parts.push(w);w=y}else w=w?w+' '+y:y}if(w)parts.push(w);
+  }
+  const out=[];let buf='';
+  for(const x of parts){if(buf&&buf.length+x.length>55){out.push(buf);buf=x}else buf=buf?buf+' '+x:x}
+  if(buf){if(out.length&&buf.length<20)out[out.length-1]+=' '+buf;else out.push(buf)}
   return out;
 }
 async function pSynth(text){
-  const ps=pieces(text.replace(/^[—–-]\s*/,''));
+  const ps=pieces(text);
   if(ps.length===1)return pSynth1(ps[0]);
   const bufs=[];
   for(const x of ps){bufs.push(await pSynth1(x));await new Promise(r=>setTimeout(r,0))}
@@ -596,14 +623,43 @@ async function pSynth1(text){
   const pcm=r.output.data;
   const b=P.ctx.createBuffer(1,pcm.length,P.cfg.audio.sample_rate);b.copyToChannel(pcm,0);return b;
 }
-function getBuf(key,text){
+/* hàng đợi tạo giọng: mỗi lần chỉ tạo một đoạn; đoạn nào không còn cần (nhảy chương, nhảy câu, đổi tốc độ) thì bỏ, không bắt câu đang cần phải chờ */
+const PJ={jobs:[],run:false};
+function pJob(key,text){
   key=P.sessId+':'+key;
-  if(P.cache.has(key))return P.cache.get(key);
-  /* câu nào đã bị bỏ (đổi tốc độ, nhảy câu) thì không tạo nữa, để máy không phải làm những câu thừa */
-  const p=P.q.then(()=>{if(P.cache.get(key)!==p)throw new Error('stale');return pSynth(text)});P.q=p.catch(()=>{});
-  P.cache.set(key,p);p.catch(()=>P.cache.delete(key));
-  if(P.cache.size>8)P.cache.delete(P.cache.keys().next().value);
-  return p;
+  let j=P.cache.get(key);if(j)return j;
+  let res,rej;j=new Promise((a,b)=>{res=a;rej=b});j.catch(()=>{});
+  j.k=key;j.text=text;j.res=res;j.rej=rej;j.done=false;
+  P.cache.set(key,j);PJ.jobs.push(j);pRun();return j;
+}
+/* chỉ giữ các đoạn trong danh sách cần, theo đúng thứ tự đó */
+function pWant(list){
+  const keep=new Set(list.map(x=>P.sessId+':'+x[0]));
+  for(const j of PJ.jobs)if(!keep.has(j.k)){P.cache.delete(j.k);j.rej(new Error('stale'))}
+  PJ.jobs=[];
+  for(const [k,t] of list){const j=pJob(k,t);if(!j.done&&!j.running&&!PJ.jobs.includes(j))PJ.jobs.push(j)}
+  for(const [key,j] of P.cache)if(j.done&&!keep.has(key)&&P.cache.size>24)P.cache.delete(key);
+}
+function pClear(){for(const j of PJ.jobs)j.rej(new Error('stale'));PJ.jobs=[];P.cache.clear()}
+async function pRun(){
+  if(PJ.run)return;PJ.run=true;
+  try{
+    while(PJ.jobs.length){
+      const j=PJ.jobs.shift();j.running=true;
+      try{const b=await pSynth1(j.text);j.done=true;j.res(b)}catch(e){if(P.cache.get(j.k)===j)P.cache.delete(j.k);j.rej(e)}finally{j.running=false}
+      await new Promise(r=>setTimeout(r,0));
+    }
+  }finally{PJ.run=false}
+}
+/* các đoạn cần tạo từ câu i, đoạn k: phần còn lại của câu này, rồi hai đoạn đầu của câu sau (hoặc của chương sau) */
+function pPlan(i,k){
+  const L=[],ps=pieces(sents[i]);
+  for(let x=k;x<ps.length;x++)L.push([cur.id+':'+ch+':'+i+'.'+x,ps[x]]);
+  let nx=null,nk=null;
+  if(i+1<sents.length){nx=sents[i+1];nk=cur.id+':'+ch+':'+(i+1)}
+  else{const nc=cur.chapters[ch+1];if(nc&&nc.p){nx=nc.p.map(splitSent).flat()[0];nk=cur.id+':'+(ch+1)+':0'}}
+  if(nx)pieces(nx).slice(0,2).forEach((t,x)=>L.push([nk+'.'+x,t]));
+  return L;
 }
 function piperErr(e){return e.message==='nofile'?'Chưa có giọng Piper nào trên máy. Mở Tuỳ chỉnh và bấm Tải về máy ở một giọng.':'Không chạy được giọng Piper: '+e.message}
 async function piperSpeak(){
@@ -612,17 +668,40 @@ async function piperSpeak(){
   try{
     await ensurePiper();
     if(t!==token||!playing)return;
-    const key=cur.id+':'+ch+':'+si;
-    if(!P.cache.has(P.sessId+':'+key))busy('Đang chuẩn bị câu đọc…');
-    const b=await getBuf(key,sents[si]);
-    if(t!==token||!playing)return;
-    busy('');
-    const s=P.ctx.createBufferSource();s.buffer=b;s.connect(P.ctx.destination);
-    s.onended=()=>{if(t!==token||!playing)return;advance()};
-    P.src=s;s.start();
-    if(si+1<sents.length)getBuf(cur.id+':'+ch+':'+(si+1),sents[si+1]).catch(()=>{});
-    else{const nc=cur.chapters[ch+1];if(nc&&nc.p){const f=nc.p.map(splitSent).flat()[0];if(f)getBuf(cur.id+':'+(ch+1)+':0',f).catch(()=>{})}}
+    piperChain(t,si,0,0);
   }catch(e){if(t!==token)return;playing=false;ui();busy('');toast(piperErr(e));setPS(piperErr(e))}
+}
+/* đọc nối tiếp: đoạn nào tạo xong thì hẹn giờ phát ngay sau đoạn trước, nên không có khoảng lặng
+   dù máy đang bận tạo đoạn sau; chỉ chuyển chương mới quay về advance() */
+async function piperChain(t,i,k,when){
+  try{
+    const c0=ch,plan=pPlan(i,k);pWant(plan);
+    const j=P.cache.get(P.sessId+':'+plan[0][0]);
+    if(!j.done&&!when)busy('Đang chuẩn bị câu đọc…');
+    const b=await j;
+    if(t!==token||!playing||ch!==c0)return;
+    const ctx=P.ctx,at=Math.max(when||0,ctx.currentTime+0.03),end=at+b.duration;
+    const s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);
+    P.srcs.push(s);s.onended=()=>{P.srcs=P.srcs.filter(x=>x!==s)};
+    s.start(at);
+    if(!when)busy('');
+    if(k===0&&when)setTimeout(()=>{
+      if(t!==token||!playing||ch!==c0)return;
+      if(timerEnd&&Date.now()>=timerEnd){stop();setTimer(0);toast('Đã tự tắt theo hẹn giờ');return}
+      si=i;savePos();mark();scrollToSent(true);
+    },Math.max(0,(at-ctx.currentTime)*1000));
+    let ni=i,nk=k+1;
+    if(nk>=pieces(sents[i]).length){ni=i+1;nk=0}
+    if(ni>=sents.length){
+      s.onended=()=>{P.srcs=P.srcs.filter(x=>x!==s);if(t!==token||!playing||ch!==c0)return;si=i;advance()};
+      return;
+    }
+    /* không tạo trước quá xa: giữ khoảng 15 giây âm thanh đã hẹn */
+    const ahead=end-ctx.currentTime;
+    if(ahead>15)await new Promise(r=>setTimeout(r,(ahead-12)*1000));
+    if(t!==token||!playing||ch!==c0)return;
+    piperChain(t,ni,nk,end);
+  }catch(e){if(t!==token||e.message==='stale')return;playing=false;ui();busy('');toast(piperErr(e));setPS(piperErr(e))}
 }
 async function piperTest(){
   const t=token;
