@@ -24,7 +24,12 @@ button{cursor:pointer}
 .wrap{max-width:1080px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 
 /* thư viện */
-.hero{background:var(--deep);color:#fff;padding-top:max(20px,env(safe-area-inset-top,0px))}
+.hero{position:relative;background:var(--deep);color:#fff;padding-top:max(20px,env(safe-area-inset-top,0px))}
+.libset{position:absolute;z-index:2;top:max(12px,env(safe-area-inset-top,0px));right:12px;display:flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:8px 14px;background:rgba(255,255,255,.14);color:#fff;font:600 14px/1 system-ui,sans-serif;cursor:pointer}
+.hero .libset svg{width:18px;height:18px;flex:none;max-width:none;margin:0}
+.hero .libset{white-space:nowrap}
+#lib .hero>.wrap{padding-top:44px}
+@media(max-width:620px){#lib .hero>.wrap{padding-top:54px}}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:center;padding-block:28px 0}
 .hero h1{font:700 clamp(32px,7vw,50px)/1.05 Literata,Georgia,serif;margin:0 0 12px}
 .hero p{margin:0 0 20px;color:#cfe3e7;max-width:34ch}
@@ -122,6 +127,7 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
 
 <main id="lib">
   <header class="hero">
+    <button class="libset" id="libSet" aria-label="Cài đặt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Cài đặt</button>
     <div class="wrap">
       <div>
         <h1>Đọc và nghe truyện</h1>
@@ -198,6 +204,7 @@ label.chip{display:inline-flex;align-items:center;cursor:pointer}
     <p class="hint" id="voiceHint"></p>
     <div class="seg" style="margin-top:10px"><button class="chip" id="testVoice">Nghe thử giọng</button></div></div>
   <div class="row"><span class="lb">Tự tắt sau</span><div class="seg" id="timers"></div></div>
+  <div class="row" id="hidRow" hidden><span class="lb">Truyện mẫu đã xoá</span><p class="hint" id="hidInfo" style="margin:0 0 8px"></p><div class="seg"><button class="chip" id="hidBack">Hiện lại truyện mẫu</button></div></div>
 </div></div>
 
 <div class="sheet" id="chSheet" hidden role="dialog" aria-label="Danh sách chương"><div>
@@ -262,7 +269,9 @@ let custom=LS.get('dt_custom',[]);
 const prefs=Object.assign({fs:20,lh:1.75,ls:0,rate:1,theme:'auto',voice:'',engine:'device',pvoice:''},LS.get('dt_prefs',{}));
 const pos=LS.get('dt_pos',{});
 let last=LS.get('dt_last',null);
-const all=()=>STORIES.concat(custom);
+/* truyện mẫu bạn đã xoá: chỉ ẩn đi, có thể hiện lại trong Cài đặt */
+let hidden=LS.get('dt_hidden',[]);
+const all=()=>STORIES.filter(s=>!hidden.includes(s.id)).concat(custom);
 const find=id=>all().find(s=>s.id===id);
 const synth=window.speechSynthesis||null;
 let seeking=false,voices=[],cur=null,ch=0,sents=[],si=0,playing=false,token=0,curU=null,timerEnd=0,timerMin=0,tick=null,delArm=null;
@@ -275,13 +284,13 @@ function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeou
 /* ---- tủ truyện ---- */
 function progress(s){const p=pos[s.id];if(!p)return{pct:0,txt:s.chapters.length+' chương'};const pct=Math.round(((p.c)+(p.s>0?0.5:0))/s.chapters.length*100);return{pct:Math.min(100,Math.max(4,pct)),txt:'Đang ở chương '+(p.c+1)+'/'+s.chapters.length}}
 function renderLib(){
-  $('#books').innerHTML=all().map(s=>{const g=progress(s),own=s.by==='Truyện của bạn';return `<div class="book">
+  $('#books').innerHTML=all().map(s=>{const g=progress(s);return `<div class="book">
     <div class="cover" style="background:${esc(s.color)}"><i></i>${esc(s.title)}</div>
     <div><small>${esc(s.by)}</small><b>${esc(s.title)}</b><small>${esc(g.txt)}</small>
       <div class="bar"><span style="width:${g.pct}%"></span></div>
       <div class="brow"><button class="chip on" data-open="${esc(s.id)}">${pos[s.id]?'Đọc tiếp':'Bắt đầu đọc'}</button>
       ${pos[s.id]?`<button class="chip" data-restart="${esc(s.id)}">Đọc lại từ đầu</button>`:''}
-      ${own?`<button class="chip" data-del="${esc(s.id)}">Xoá</button>`:''}</div></div></div>`}).join('')+
+      <button class="chip" data-del="${esc(s.id)}">Xoá</button></div></div></div>`}).join('')+
   `<button class="add" id="addBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Thêm truyện của bạn</button>`;
   const ls=last&&find(last);
   $('#resume').hidden=!ls;
@@ -294,7 +303,10 @@ $('#books').addEventListener('click',e=>{
   if(b.dataset.restart)return openStory(b.dataset.restart,0,0);
   if(b.dataset.del){
     if(delArm!==b.dataset.del){delArm=b.dataset.del;b.textContent='Bấm lần nữa để xoá';return}
-    const gone=custom.find(s=>s.id===b.dataset.del);custom=custom.filter(s=>s.id!==b.dataset.del);saveCustom();if(gone&&gone.lazy)IDB.delPrefix('tx:'+gone.id+':').catch(()=>{});delete pos[b.dataset.del];LS.set('dt_pos',pos);
+    const gone=custom.find(s=>s.id===b.dataset.del);
+    if(gone){custom=custom.filter(s=>s.id!==b.dataset.del);saveCustom();if(gone.lazy)IDB.delPrefix('tx:'+gone.id+':').catch(()=>{})}
+    else if(STORIES.some(s=>s.id===b.dataset.del)){hidden.push(b.dataset.del);LS.set('dt_hidden',hidden);renderHid()}
+    delete pos[b.dataset.del];LS.set('dt_pos',pos);
     if(last===b.dataset.del){last=null;LS.set('dt_last',null)}delArm=null;renderLib();toast('Đã xoá truyện');
   }
 });
@@ -729,6 +741,9 @@ $('#shade').addEventListener('click',closeSheet);
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeSheet));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 $('#openSet').addEventListener('click',()=>openSheet('#setSheet'));
+$('#libSet').addEventListener('click',()=>{renderHid();openSheet('#setSheet')});
+function renderHid(){const n=STORIES.filter(s=>hidden.includes(s.id)).length;$('#hidRow').hidden=!n;$('#hidInfo').textContent=n?'Đã xoá '+n+' truyện mẫu khỏi tủ truyện.':''}
+$('#hidBack').addEventListener('click',()=>{hidden=[];LS.set('dt_hidden',hidden);renderHid();renderLib();toast('Đã hiện lại truyện mẫu')});
 /* danh sách chương: chỉ vẽ những dòng đang thấy, nên truyện hàng chục nghìn chương vẫn mở ngay */
 const CHV={rows:[],h:52,norm:null,normFor:null};
 const fold=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
