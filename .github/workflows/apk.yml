@@ -55,6 +55,12 @@ jobs:
           KHOA_KY: ${{ secrets.KHOA_KY }}
         run: |
           set -euo pipefail
+          # ghi diễn biến vào ky.log để lưu sang nhánh nhat-ky khi lỗi (không bao giờ in mật khẩu)
+          exec > >(tee -a "$RUNNER_TEMP/ky.log") 2>&1
+          trap 'echo "lỗi ở lệnh: $BASH_COMMAND"' ERR
+          echo "secret KEYSTORE_BASE64: $([ -n "${KEYSTORE_BASE64:-}" ] && echo có || echo không)"
+          echo "secret KHOA_KY: $([ -n "${KHOA_KY:-}" ] && echo "có, $([ ${#KHOA_KY} -ge 12 ] && echo đủ || echo thiếu) 12 ký tự" || echo không)"
+          echo "nhánh: $GITHUB_REF, có app.p12: $([ -f android/signing/app.p12 ] && echo có || echo không)"
           # Khoá ký phải giữ nguyên giữa các bản, để bản APK sau cài đè được bản trước.
           # Kho công khai: khoá chỉ nằm trong kho ở dạng đã khoá bằng mật khẩu KHOA_KY (secret của kho), không bao giờ để mật khẩu trong kho.
           KS=android/signing/app.p12
@@ -99,6 +105,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/log" && cd "$RUNNER_TEMP/log"
           tail -n 400 "$RUNNER_TEMP/gradle.log" > gradle-tail.log 2>/dev/null || echo "không có nhật ký gradle" > gradle-tail.log
+          cp "$RUNNER_TEMP/ky.log" ky.log 2>/dev/null || true
           git init -q -b nhat-ky
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
