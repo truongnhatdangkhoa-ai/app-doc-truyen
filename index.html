@@ -306,7 +306,7 @@ function openStory(id,c,s){
   ch=Math.min(c||0,cur.chapters.length-1);si=s||0;
   $('#lib').hidden=true;$('#reader').hidden=false;$('#rtitle').textContent=cur.title;
   savePos();
-  showChapter().then(()=>requestAnimationFrame(()=>scrollToSent(false)));
+  showChapter().then(()=>{requestAnimationFrame(()=>scrollToSent(false));setTimeout(piperWarm,600)});
 }
 /* truyện dài: mỗi chương lưu riêng trong máy, mở chương nào nạp chương đó */
 async function loadCh(st,i){
@@ -518,7 +518,7 @@ async function dlVoice(id){
 }
 function keepStore(){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}}
 function curVoice(){return P?P.list.find(v=>v.id===prefs.pvoice):null}
-function dropSession(){if(P.sess&&P.sess.release)P.sess.release().catch(()=>{});pClear();P.sess=null;P.sessId=null;P.cfg=null;P.loading=null}
+function dropSession(){if(P.sess&&P.sess.release)P.sess.release().catch(()=>{});pClear();P.sess=null;P.nat=false;P.sessId=null;P.cfg=null;P.loading=null}
 /* bộ tạo giọng chạy ở luồng riêng (proxy) để trang không bị đứng khi đang tạo câu; máy nào không chạy được thì quay về luồng chính */
 function ortEnv(px){ort.env.wasm.numThreads=1;ort.env.wasm.proxy=px;ort.env.wasm.wasmPaths=new URL('ort/',location.href).href}
 async function ortSession(blob){
@@ -532,8 +532,6 @@ async function ortSession(blob){
 async function ensureRuntime(){
   if(!P.rt)P.rt=(async()=>{
     busy('Đang nạp bộ đọc…');
-    if(!window.ort)await loadScript('ort/ort.wasm.min.js');
-    ortEnv(!LS.get('dt_noproxy',false));
     if(!window.createPiperPhonemize)await loadScript('piper/piper_phonemize.js');
     P.phWasm=await fetchBuf('piper/piper_phonemize.wasm');
     const b64=new TextDecoder().decode(await fetchBuf('piper/piper_phonemize.data.b64.txt','Đang tải bộ đọc'));
@@ -543,6 +541,24 @@ async function ensureRuntime(){
   })();
   try{await P.rt}catch(e){P.rt=null;throw e}
 }
+async function ensureOrt(){
+  if(!window.ort){await loadScript('ort/ort.wasm.min.js');ortEnv(!LS.get('dt_noproxy',false))}
+}
+/* app Android bản mới: tạo giọng bằng mã gốc của máy (nhanh hơn nhiều); máy hay bản app cũ không có thì dùng bộ đọc trong trang */
+const NAT=(()=>{try{const C=window.Capacitor;return C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.DocTruyen||null}catch(e){return null}})();
+function blobB64(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const u=String(r.result);res(u.slice(u.indexOf(',')+1))};r.onerror=()=>rej(r.error||new Error('đọc file'));r.readAsDataURL(b)})}
+async function natOpen(v,blob){
+  const info=await NAT.piperInfo({id:v.id});
+  if(Number(info.size)!==blob.size){
+    const CH=1<<20;
+    for(let o=0;o<blob.size;o+=CH){
+      busy('Đang chép giọng vào bộ đọc của máy (một lần)… '+Math.round(o*100/blob.size)+'%');
+      await NAT.piperPut({id:v.id,data:await blobB64(blob.slice(o,o+CH)),first:o===0,last:o+CH>=blob.size,size:blob.size});
+    }
+  }
+  busy('Đang mở giọng '+v.name+'…');
+  await NAT.piperOpen({id:v.id});
+}
 async function ensurePiper(){
   const v=curVoice();if(!v)throw new Error('nofile');
   if(P.sess&&P.sessId===v.id)return;
@@ -551,9 +567,14 @@ async function ensurePiper(){
     await ensureRuntime();
     const blob=await IDB.get('m:'+v.id),cfg=await IDB.get('c:'+v.id);
     if(!blob||!cfg)throw new Error('nofile');
+    if(NAT&&!P.noNat){
+      try{await natOpen(v,blob);P.cfg=JSON.parse(cfg);P.sess={nat:true};P.nat=true;P.sessId=v.id;return}
+      catch(e){P.noNat=true;P.natErr=String(e&&e.message||e)}
+    }
     busy('Đang mở giọng '+v.name+'…');
+    await ensureOrt();
     const sess=await ortSession(blob);
-    P.cfg=JSON.parse(cfg);P.sess=sess;P.sessId=v.id;
+    P.cfg=JSON.parse(cfg);P.sess=sess;P.nat=false;P.sessId=v.id;
   })();
   try{await P.loading}catch(e){P.loading=null;throw e}
 }
@@ -576,7 +597,6 @@ async function phonemize(text){
   }
   throw new Error('không tách được âm ('+PH.errs.join(' ').slice(0,80)+')');
 }
-/* câu dài: tách thành đoạn ngắn (ở dấu phẩy, nếu không có thì ở khoảng trắng) để đọc được ngay đoạn đầu trong lúc máy tạo các đoạn sau */
 /* chia câu thành đoạn ngắn để đọc được ngay; đoạn đầu ngắn nhất để bấm là có tiếng sớm */
 const PC=new Map();
 function pieces(text){
@@ -597,7 +617,7 @@ function pieces0(text){
     let w='';for(const y of x.split(/\s+/)){if(w&&w.length+y.length>50){parts.push(w);w=y}else w=w?w+' '+y:y}if(w)parts.push(w);
   }
   const out=[];let buf='';
-  for(const x of parts){if(buf&&buf.length+x.length>55){out.push(buf);buf=x}else buf=buf?buf+' '+x:x}
+  for(const x of parts){if(buf&&buf.length+x.length>(out.length?55:36)){out.push(buf);buf=x}else buf=buf?buf+' '+x:x}
   if(buf){if(out.length&&buf.length<20)out[out.length-1]+=' '+buf;else out.push(buf)}
   return out;
 }
@@ -615,6 +635,14 @@ async function pSynth(text){
 async function pSynth1(text){
   const ids=await phonemize(text);
   const inf=P.cfg.inference||{};
+  if(P.nat){
+    let r;
+    try{r=await NAT.piperRun({ids,ns:inf.noise_scale??0.667,ls:(inf.length_scale??1)/prefs.rate,nw:inf.noise_w??0.8})}
+    catch(e){P.noNat=true;dropSession();throw new Error((e&&e.message||e)+'. Bấm Nghe lại để dùng bộ đọc dự phòng')}
+    const bin=atob(r.pcm),n=bin.length>>1,f=new Float32Array(n);
+    for(let i=0;i<n;i++){let x=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(x>32767)x-=65536;f[i]=x/32768}
+    const b=P.ctx.createBuffer(1,Math.max(1,n),P.cfg.audio.sample_rate);if(n)b.copyToChannel(f,0);return b;
+  }
   const feeds={input:new ort.Tensor('int64',BigInt64Array.from(ids,x=>BigInt(x)),[1,ids.length]),
     input_lengths:new ort.Tensor('int64',BigInt64Array.from([BigInt(ids.length)]),[1]),
     scales:new ort.Tensor('float32',Float32Array.from([inf.noise_scale??0.667,(inf.length_scale??1)/prefs.rate,inf.noise_w??0.8]),[3])};
@@ -651,15 +679,25 @@ async function pRun(){
     }
   }finally{PJ.run=false}
 }
-/* các đoạn cần tạo từ câu i, đoạn k: phần còn lại của câu này, rồi hai đoạn đầu của câu sau (hoặc của chương sau) */
-function pPlan(i,k){
+/* các đoạn cần tạo từ câu i, đoạn k: phần còn lại của câu này, hai đoạn đầu của câu sau,
+   rồi ba đoạn đầu của chương sau (tạo sẵn ngay từ đầu chương, nên bấm chương sau là đọc liền) */
+function pNextCh(){
+  const n=ch+1,nc=cur&&cur.chapters[n];if(!nc||!nc.p)return [];
+  let f='';for(const p of nc.p){const x=splitSent(p);if(x.length&&x[0]){f=x[0];break}}
+  return f?pieces(f).slice(0,3).map((t,x)=>[cur.id+':'+n+':0.'+x,t]):[];
+}
+function pPlan(i,k,ahead){
   const L=[],ps=pieces(sents[i]);
   for(let x=k;x<ps.length;x++)L.push([cur.id+':'+ch+':'+i+'.'+x,ps[x]]);
-  let nx=null,nk=null;
-  if(i+1<sents.length){nx=sents[i+1];nk=cur.id+':'+ch+':'+(i+1)}
-  else{const nc=cur.chapters[ch+1];if(nc&&nc.p){nx=nc.p.map(splitSent).flat()[0];nk=cur.id+':'+(ch+1)+':0'}}
-  if(nx)pieces(nx).slice(0,2).forEach((t,x)=>L.push([nk+'.'+x,t]));
-  return L;
+  if(i+1<sents.length)pieces(sents[i+1]).slice(0,2).forEach((t,x)=>L.push([cur.id+':'+ch+':'+(i+1)+'.'+x,t]));
+  /* đã có sẵn hơn 3 giây tiếng chờ phát thì tạo trước đầu chương sau; chưa đủ thì ưu tiên đoạn sắp đọc */
+  return (ahead||0)>3?pNextCh().concat(L):L.slice(0,2).concat(pNextCh(),L.slice(2));
+}
+/* mở truyện bằng giọng Piper: nạp giọng và tạo sẵn đoạn đầu của câu đang đứng, bấm Nghe là có tiếng */
+function piperWarm(){
+  if(prefs.engine!=='piper'||!curVoice()||playing||!cur)return;
+  const t=token,st=cur;
+  ensurePiper().then(()=>{if(playing||t!==token||cur!==st||$('#reader').hidden)return;busy('');pWant(pPlan(si,0).slice(0,1).concat(pNextCh()))}).catch(()=>{if(!playing)busy('')});
 }
 function piperErr(e){return e.message==='nofile'?'Chưa có giọng Piper nào trên máy. Mở Tuỳ chỉnh và bấm Tải về máy ở một giọng.':'Không chạy được giọng Piper: '+e.message}
 async function piperSpeak(){
@@ -675,8 +713,8 @@ async function piperSpeak(){
    dù máy đang bận tạo đoạn sau; chỉ chuyển chương mới quay về advance() */
 async function piperChain(t,i,k,when){
   try{
-    const c0=ch,plan=pPlan(i,k);pWant(plan);
-    const j=P.cache.get(P.sessId+':'+plan[0][0]);
+    const c0=ch,plan=pPlan(i,k,when?when-P.ctx.currentTime:0);pWant(plan);
+    const j=P.cache.get(P.sessId+':'+cur.id+':'+ch+':'+i+'.'+k);
     if(!j.done&&!when)busy('Đang chuẩn bị câu đọc…');
     const b=await j;
     if(t!==token||!playing||ch!==c0)return;
@@ -733,7 +771,7 @@ $('#plist').addEventListener('click',async e=>{
   if(b.dataset.pdel){
     const id=b.dataset.pdel;
     if(delArm!==id){delArm=id;b.textContent='Bấm lần nữa để xoá';return}
-    delArm=null;stop();if(P.sessId===id)dropSession();
+    delArm=null;stop();if(P.sessId===id)dropSession();if(NAT)NAT.piperDel({id}).catch(()=>{});
     P.list=P.list.filter(v=>v.id!==id);
     try{await IDB.del('m:'+id);await IDB.del('c:'+id);await IDB.put('voices',P.list)}catch(err){}
     if(prefs.pvoice===id){prefs.pvoice=P.list[0]?P.list[0].id:'';savePrefs()}

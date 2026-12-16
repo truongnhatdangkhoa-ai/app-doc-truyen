@@ -16,6 +16,12 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Bật / tắt dịch vụ chạy nền khi trang bắt đầu / dừng đọc. */
 @CapacitorPlugin(name = "DocTruyen")
@@ -132,6 +138,113 @@ public class DocTruyenPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("values", out);
         call.resolve(r);
+    }
+
+    /* ---------- giọng Piper chạy bằng mã Android gốc ---------- */
+    private final ExecutorService piperExec = Executors.newSingleThreadExecutor();
+    private final PiperEngine piper = new PiperEngine();
+
+    private File voiceFile(String id) {
+        File d = new File(getContext().getFilesDir(), "piper");
+        if (!d.exists()) d.mkdirs();
+        return new File(d, id.replaceAll("[^A-Za-z0-9_.-]", "_") + ".onnx");
+    }
+
+    private static int piperThreads() {
+        int n = Runtime.getRuntime().availableProcessors();
+        return Math.max(1, Math.min(4, n / 2));
+    }
+
+    @PluginMethod
+    public void piperInfo(PluginCall call) {
+        String id = call.getString("id");
+        if (id == null) { call.reject("thiếu id"); return; }
+        File f = voiceFile(id);
+        JSObject r = new JSObject();
+        r.put("size", f.exists() ? f.length() : 0);
+        r.put("threads", piperThreads());
+        call.resolve(r);
+    }
+
+    /** Chép file giọng từ trang sang bộ nhớ của app, từng phần (base64). */
+    @PluginMethod
+    public void piperPut(PluginCall call) {
+        final String id = call.getString("id"), data = call.getString("data");
+        final boolean first = Boolean.TRUE.equals(call.getBoolean("first", false));
+        final boolean last = Boolean.TRUE.equals(call.getBoolean("last", false));
+        final long size = call.getLong("size", 0L);
+        if (id == null || data == null) { call.reject("thiếu dữ liệu"); return; }
+        piperExec.execute(() -> {
+            try {
+                File f = voiceFile(id), part = new File(f.getPath() + ".part");
+                if (first) { piper.closeIf(f.getPath()); if (f.exists()) f.delete(); }
+                byte[] b = java.util.Base64.getDecoder().decode(data);
+                try (FileOutputStream o = new FileOutputStream(part, !first)) { o.write(b); }
+                if (last) {
+                    if (size > 0 && part.length() != size) { part.delete(); throw new Exception("chép thiếu (" + part.length() + "/" + size + ")"); }
+                    if (!part.renameTo(f)) throw new Exception("không lưu được file giọng");
+                }
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("không chép được giọng: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void piperOpen(PluginCall call) {
+        final String id = call.getString("id");
+        if (id == null) { call.reject("thiếu id"); return; }
+        piperExec.execute(() -> {
+            try {
+                File f = voiceFile(id);
+                if (!f.exists()) throw new Exception("chưa có file giọng");
+                long t0 = System.currentTimeMillis();
+                piper.open(f.getPath(), piperThreads());
+                JSObject r = new JSObject();
+                r.put("ms", System.currentTimeMillis() - t0);
+                r.put("threads", piperThreads());
+                call.resolve(r);
+            } catch (Throwable e) {
+                call.reject("không mở được giọng: " + e.getMessage());
+            }
+        });
+    }
+
+    /** Nhận dãy số âm đã tách, trả về tiếng 16 bit (base64). */
+    @PluginMethod
+    public void piperRun(PluginCall call) {
+        final JSArray a = call.getArray("ids", new JSArray());
+        final float ns = call.getFloat("ns", 0.667f), ls = call.getFloat("ls", 1f), nw = call.getFloat("nw", 0.8f);
+        piperExec.execute(() -> {
+            try {
+                long[] ids = new long[a.length()];
+                for (int i = 0; i < ids.length; i++) ids[i] = a.getLong(i);
+                long t0 = System.currentTimeMillis();
+                short[] pcm = piper.run(ids, ns, ls, nw, 0);
+                ByteBuffer bb = ByteBuffer.allocate(pcm.length * 2).order(ByteOrder.LITTLE_ENDIAN);
+                bb.asShortBuffer().put(pcm);
+                JSObject r = new JSObject();
+                r.put("pcm", java.util.Base64.getEncoder().encodeToString(bb.array()));
+                r.put("ms", System.currentTimeMillis() - t0);
+                call.resolve(r);
+            } catch (Throwable e) {
+                call.reject("không tạo được tiếng: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void piperDel(PluginCall call) {
+        final String id = call.getString("id");
+        if (id == null) { call.reject("thiếu id"); return; }
+        piperExec.execute(() -> {
+            File f = voiceFile(id);
+            piper.closeIf(f.getPath());
+            f.delete();
+            new File(f.getPath() + ".part").delete();
+            call.resolve();
+        });
     }
 
     @PluginMethod
