@@ -27,7 +27,7 @@ switch (args.ElementAtOrDefault(0))
         string id;
         if (f.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
         {
-            var cfg = Package.CheckVoiceConfig(File.ReadAllText(f + ".json"));
+            var cfg = Package.CheckVoiceConfig(File.ReadAllText(Package.FindVoiceConfig(f, Array.Empty<string>()) ?? throw new FileNotFoundException("thiếu file .onnx.json")));
             id = await c.UploadAsync("voice", Package.VoiceName(f), "", 0, cfg, File.ReadAllBytes(f), prog);
         }
         else

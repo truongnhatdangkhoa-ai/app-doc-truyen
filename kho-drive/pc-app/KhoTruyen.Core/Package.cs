@@ -55,11 +55,38 @@ public static class Package
     }
 
     /// <summary>Tên giọng dễ đọc từ tên file, vd "vi_VN-ngochuyen-medium.onnx" -> "ngochuyen".</summary>
+    /// <summary>Tên gốc của file giọng, giống baseOf() trong app điện thoại:
+    /// bỏ ".json", mọi ".onnx" ở cuối và " (1)" do trình duyệt thêm khi tải trùng tên.</summary>
+    public static string VoiceBase(string fileName)
+    {
+        var n = Path.GetFileName(fileName);
+        n = System.Text.RegularExpressions.Regex.Replace(n, @"\.json$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        n = System.Text.RegularExpressions.Regex.Replace(n, @"\s*\(\d+\)$", "");
+        n = System.Text.RegularExpressions.Regex.Replace(n, @"(\.onnx)+$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        n = System.Text.RegularExpressions.Regex.Replace(n, @"\s*\(\d+\)$", "");
+        return n.Trim().ToLowerInvariant();
+    }
+
+    /// <summary>Tìm file cấu hình .json của giọng: trong các file người dùng chọn cùng lúc,
+    /// rồi ở thư mục chứa file .onnx. Trả về null nếu không thấy.</summary>
+    public static string? FindVoiceConfig(string onnxPath, IReadOnlyList<string> picked)
+    {
+        var b = VoiceBase(onnxPath);
+        var m = picked.FirstOrDefault(j => VoiceBase(j) == b);
+        if (m != null) return m;
+        foreach (var p in new[] { onnxPath + ".json", Path.ChangeExtension(onnxPath, ".json") })
+            if (File.Exists(p)) return p;
+        var dir = Path.GetDirectoryName(Path.GetFullPath(onnxPath));
+        if (dir == null || !Directory.Exists(dir)) return null;
+        return Directory.EnumerateFiles(dir, "*.json").Where(j => VoiceBase(j) == b).OrderBy(j => j.Length).FirstOrDefault();
+    }
+
     public static string VoiceName(string onnxPath)
     {
         var n = Path.GetFileName(onnxPath);
-        foreach (var suf in new[] { ".onnx.json", ".onnx", ".json" })
-            if (n.EndsWith(suf, StringComparison.OrdinalIgnoreCase)) { n = n[..^suf.Length]; break; }
+        n = System.Text.RegularExpressions.Regex.Replace(n, @"\.json$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        n = System.Text.RegularExpressions.Regex.Replace(n, @"(\.onnx)+$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        n = System.Text.RegularExpressions.Regex.Replace(n, @"\s*\(\d+\)$", "");
         var m = System.Text.RegularExpressions.Regex.Match(n, @"^[a-z]{2}_[A-Z]{2}-(.+?)(-(x_low|low|medium|high))?$");
         if (m.Success) n = m.Groups[1].Value;
         return n.Replace('_', ' ').Trim();

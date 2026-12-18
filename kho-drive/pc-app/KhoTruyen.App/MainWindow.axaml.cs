@@ -49,7 +49,8 @@ public partial class MainWindow : Window
 
     public static string Mb(long n) => n >= 1048576 ? (n / 1048576.0).ToString("0.0") + " MB" : Math.Max(1, n / 1024) + " KB";
 
-    void Status(string s) => StatusText.Text = s;
+    void Status(string s) { StatusText.Text = s; StatusText.Foreground = Avalonia.Media.Brushes.Black; }
+    void Error(string s) { StatusText.Text = s; StatusText.Foreground = Avalonia.Media.Brushes.Firebrick; }
 
     void UpdateButtons()
     {
@@ -67,7 +68,7 @@ public partial class MainWindow : Window
         if (_busy) return;
         _busy = true; UpdateButtons(); Disarm();
         try { await work(); }
-        catch (Exception ex) { Status($"{what} không được: {ex.Message}"); }
+        catch (Exception ex) { Error($"{what} không được: {ex.Message}"); }
         finally { _busy = false; Progress.IsVisible = false; UpdateButtons(); }
     }
 
@@ -90,7 +91,7 @@ public partial class MainWindow : Window
         Status("Đang kết nối…");
         var c = new KhoClient(url, key);
         var (admin, items) = await c.ListAsync();
-        if (!admin) { c.Dispose(); Status("Mã này là mã đọc của điện thoại. App máy tính cần mã quản lý."); return; }
+        if (!admin) { c.Dispose(); Error("Mã này là mã đọc của điện thoại. App máy tính cần mã quản lý."); return; }
         _client = c;
         SaveSettings();
         Fill(items);
@@ -145,20 +146,27 @@ public partial class MainWindow : Window
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Chọn file giọng Piper (.onnx, cần file .onnx.json để cạnh)", AllowMultiple = true,
-            FileTypeFilter = new[] { new FilePickerFileType("Giọng Piper") { Patterns = new[] { "*.onnx" } } },
+            Title = "Chọn file giọng Piper (.onnx), có thể chọn cùng file .onnx.json", AllowMultiple = true,
+            FileTypeFilter = new[] { new FilePickerFileType("Giọng Piper (.onnx, .onnx.json)") { Patterns = new[] { "*.onnx", "*.json" } } },
         });
         if (files.Count == 0) return;
+        var paths = files.Select(f => f.TryGetLocalPath()).Where(p => p != null).Cast<string>().ToList();
+        var onnx = paths.Where(p => !p.EndsWith(".json", StringComparison.OrdinalIgnoreCase)).ToList();
+        var jsons = paths.Where(p => p.EndsWith(".json", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (onnx.Count == 0) { Error("Chưa chọn file giọng .onnx. File .json chỉ là cấu hình đi kèm, hãy chọn cả file .onnx."); return; }
         await Run("Thêm giọng", async () =>
         {
             var done = new List<string>();
-            foreach (var f in files)
+            foreach (var path in onnx)
             {
-                var path = f.TryGetLocalPath() ?? throw new InvalidOperationException("không mở được file " + f.Name);
-                var cfgPath = new[] { path + ".json", Path.ChangeExtension(path, ".json") }.FirstOrDefault(File.Exists)
-                    ?? throw new FileNotFoundException($"thiếu file {Path.GetFileName(path)}.json để cạnh file giọng");
+                // chọn đúng 1 file .onnx và 1 file .json cùng lúc thì ghép với nhau dù tên khác
+                var cfgPath = (onnx.Count == 1 && jsons.Count == 1 ? jsons[0] : null)
+                    ?? Package.FindVoiceConfig(path, jsons)
+                    ?? await PickVoiceConfig(Path.GetFileName(path))
+                    ?? throw new FileNotFoundException($"thiếu file cấu hình {Path.GetFileName(path)}.json. Giọng Piper luôn có 2 file: .onnx và .onnx.json");
                 var cfg = Package.CheckVoiceConfig(await File.ReadAllTextAsync(cfgPath));
                 var data = await File.ReadAllBytesAsync(path);
+                if (data.Length < 1024 * 1024) throw new InvalidDataException($"file {Path.GetFileName(path)} quá nhỏ, không phải file giọng");
                 var name = Package.VoiceName(path);
                 await Upload("voice", name, "", 0, cfg, data, $"giọng {name}");
                 done.Add(name);
@@ -166,6 +174,16 @@ public partial class MainWindow : Window
             await Reload();
             Status("Đã thêm giọng: " + string.Join(", ", done) + ".");
         });
+    }
+
+    async Task<string?> PickVoiceConfig(string onnxName)
+    {
+        var r = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = $"Không thấy file cấu hình cạnh {onnxName}. Chọn file .onnx.json của giọng này",
+            FileTypeFilter = new[] { new FilePickerFileType("Cấu hình giọng (.json)") { Patterns = new[] { "*.json" } } },
+        });
+        return r.Count > 0 ? r[0].TryGetLocalPath() : null;
     }
 
     async Task Upload(string kind, string name, string by, int chapters, string? info, byte[] data, string label)

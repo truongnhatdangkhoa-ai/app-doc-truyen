@@ -62,3 +62,37 @@ public class CoreTests
         Assert.False(f.IsAd("Hắn bước vào sân, trời đã tối."));
     }
 }
+
+public class VoiceFileTests
+{
+    [Theory]
+    [InlineData("ngochuyen.onnx", "ngochuyen")]
+    [InlineData("ngochuyen.onnx.json", "ngochuyen")]
+    [InlineData("ngochuyen.json", "ngochuyen")]
+    [InlineData("voices_huyenngoc.onnx.onnx", "voices_huyenngoc")]
+    [InlineData("voices_huyenngoc.onnx.json", "voices_huyenngoc")]
+    [InlineData("ngochuyen (1).onnx", "ngochuyen")]
+    [InlineData("ngochuyen.onnx (1).json", "ngochuyen")]
+    [InlineData("NgocHuyen.ONNX", "ngochuyen")]
+    public void TenGoc(string file, string expected) => Assert.Equal(expected, Package.VoiceBase(file));
+
+    [Fact]
+    public void TimCauHinhCanhFile()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var onnx = Path.Combine(dir, "voices_huyenngoc.onnx.onnx");
+            File.WriteAllText(onnx, "x");
+            Assert.Null(Package.FindVoiceConfig(onnx, Array.Empty<string>()));
+            var cfg = Path.Combine(dir, "voices_huyenngoc.onnx (1).json");
+            File.WriteAllText(cfg, "{}");
+            Assert.Equal(cfg, Package.FindVoiceConfig(onnx, Array.Empty<string>()));
+            Assert.Equal("/khac/voices_huyenngoc.json", Package.FindVoiceConfig(onnx, new[] { "/khac/voices_huyenngoc.json" }));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void TenGiong() => Assert.Equal("ngochuyen", Package.VoiceName("ngochuyen (1).onnx"));
+}
