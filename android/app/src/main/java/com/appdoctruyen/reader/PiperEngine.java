@@ -22,11 +22,35 @@ public class PiperEngine {
         if (sess != null && path.equals(openPath)) return;
         close();
         if (env == null) env = OrtEnvironment.getEnvironment();
-        OrtSession.SessionOptions o = new OrtSession.SessionOptions();
-        o.setIntraOpNumThreads(Math.max(1, threads));
-        o.setInterOpNumThreads(1);
-        o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
-        sess = env.createSession(path, o);
+        /* Lần đầu: tối ưu giọng rồi lưu bản đã tối ưu cạnh file giọng. Các lần mở sau mở thẳng bản đó, bỏ qua bước tối ưu (nhanh hơn). */
+        java.io.File src = new java.io.File(path), opt = new java.io.File(path + ".opt");
+        if (opt.exists() && opt.length() > 0 && opt.lastModified() >= src.lastModified()) {
+            try {
+                OrtSession.SessionOptions o = new OrtSession.SessionOptions();
+                o.setIntraOpNumThreads(Math.max(1, threads));
+                o.setInterOpNumThreads(1);
+                o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT);
+                sess = env.createSession(opt.getPath(), o);
+            } catch (Throwable e) {
+                sess = null;
+                opt.delete();
+                try { new java.io.File(path + ".noopt").createNewFile(); } catch (Throwable ignored) {}
+            }
+        }
+        if (sess == null) {
+            OrtSession.SessionOptions o = new OrtSession.SessionOptions();
+            o.setIntraOpNumThreads(Math.max(1, threads));
+            o.setInterOpNumThreads(1);
+            o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
+            java.io.File tmp = new java.io.File(path + ".opt.tmp");
+            tmp.delete();
+            if (!new java.io.File(path + ".noopt").exists()) {
+                try { o.setOptimizedModelFilePath(tmp.getPath()); } catch (Throwable ignored) {}
+            }
+            sess = env.createSession(path, o);
+            if (tmp.exists() && tmp.length() > 0) { opt.delete(); if (!tmp.renameTo(opt)) tmp.delete(); }
+            else tmp.delete();
+        }
         hasSid = sess.getInputNames().contains("sid");
         openPath = path;
     }

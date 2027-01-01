@@ -77,6 +77,22 @@ public class DocTruyenPlugin extends Plugin {
     @Override
     public void load() {
         instance = this;
+        warmVoice();
+    }
+
+    /** Mở sẵn giọng Piper đang chọn ngay khi app khởi động (chạy ngầm), để lúc trang cần thì giọng đã mở xong. */
+    private void warmVoice() {
+        try {
+            String p = store().getString("dt_prefs", null);
+            if (p == null) return;
+            org.json.JSONObject o = new org.json.JSONObject(p);
+            if (!"piper".equals(o.optString("engine"))) return;
+            String id = o.optString("pvoice", "");
+            if (id.isEmpty()) return;
+            final File f = voiceFile(id);
+            if (!f.exists() || f.length() == 0) return;
+            piperExec.execute(() -> { try { piper.open(f.getPath(), piperThreads()); } catch (Throwable ignored) {} });
+        } catch (Throwable ignored) {}
     }
 
     static void emitStop() {
@@ -281,7 +297,7 @@ public class DocTruyenPlugin extends Plugin {
         piperExec.execute(() -> {
             try {
                 File f = voiceFile(id), part = new File(f.getPath() + ".part");
-                if (first) { piper.closeIf(f.getPath()); if (f.exists()) f.delete(); }
+                if (first) { piper.closeIf(f.getPath()); if (f.exists()) f.delete(); new File(f.getPath() + ".opt").delete(); new File(f.getPath() + ".noopt").delete(); }
                 byte[] b = java.util.Base64.getDecoder().decode(data);
                 try (FileOutputStream o = new FileOutputStream(part, !first)) { o.write(b); }
                 if (last) {
@@ -347,6 +363,8 @@ public class DocTruyenPlugin extends Plugin {
             piper.closeIf(f.getPath());
             f.delete();
             new File(f.getPath() + ".part").delete();
+            new File(f.getPath() + ".opt").delete();
+            new File(f.getPath() + ".noopt").delete();
             call.resolve();
         });
     }
